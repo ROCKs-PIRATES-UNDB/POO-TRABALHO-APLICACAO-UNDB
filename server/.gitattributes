@@ -1,0 +1,4 @@
+# Escopo: somente server/. Evita ruído de fim de linha (CRLF x LF) nos arquivos novos.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

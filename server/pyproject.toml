@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terminal-portuario-server"
+version = "0.1.0"
+description = "Back-end do Sistema de Gestão Operacional de Terminal Portuário (FastAPI + PostgreSQL)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic-settings>=2.7,<3.0",
+    # zoneinfo não tem base de fusos no Windows nem em imagens mínimas.
+    "tzdata>=2024.1",
+    # Banco (B3). SQLAlchemy fica na série 2.0: a 2.1 exige Python >= 3.11 e o projeto
+    # declara 3.10+. Testado com 2.0.57 (e o piso, 2.0.50); ver relatório da B3.
+    "sqlalchemy>=2.0.50,<2.1",
+    "alembic>=1.18,<2.0",
+    "psycopg[binary]>=3.2.1,<4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "httpx2>=2.0",
+    "ruff>=0.6",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "integracao: exige PostgreSQL real (variável TEST_DATABASE_URL); sem ela, é pulado",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
