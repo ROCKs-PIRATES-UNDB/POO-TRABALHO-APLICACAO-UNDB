@@ -9,14 +9,14 @@ from app.domain.erros import ErroDeDominio
 from app.domain.fluxo import ESTADOS_ATIVOS, ESTADOS_TERMINAIS
 from app.domain.operacao import verificar_sem_operacao_ativa
 from app.domain.tipos import EstadoCaminhao as E
-from tests.unit.domain.fabrica import uid
+from tests.unit.domain.fabrica import corromper, uid
 
 
 def test_o_mesmo_caminhao_pode_ter_motoristas_diferentes_em_viagens_diferentes(t):
     """D7.1: o cadastro do caminhão é reaproveitado; o motorista muda de uma operação para outra."""
     primeira = t.levar_a(t.chegar(placa="ABC1D23"), E.FINALIZADO)
     outro_motorista = Motorista(uid(500), "Outro Motorista", "DOC-OUTRO")
-    segunda = t.servico.criar_operacao(
+    segunda = t.triagem.criar_operacao(
         primeira.caminhao,
         outro_motorista,
         primeira.carga,
@@ -42,7 +42,7 @@ class TestEstadosTerminais:
     @pytest.mark.parametrize("estado", list(E))
     def test_ativa_depende_so_do_estado(self, t, estado):
         operacao = t.chegar()
-        operacao.estado = estado
+        corromper(operacao, estado=estado)
         assert operacao.ativa is (estado is not E.FINALIZADO)
 
     def test_cancelada_aguardando_liberacao_ainda_e_ativa(self, t):

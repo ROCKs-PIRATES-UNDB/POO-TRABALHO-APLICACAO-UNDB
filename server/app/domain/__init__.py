@@ -18,6 +18,7 @@ Mapa dos módulos
 ``alocacao``       escolha e reserva atômica de vaga, doca e equipamento
 ``fila``           ``PoliticaFila`` (Strategy) e ``FilaAtendimento``
 ``servico``        ``ServicoDominioTerminal`` (Facade): ponto de entrada das ações
+``triagem``        ``ServicoDeTriagem``: chegada, documentação e inspeção (sem recursos)
 ``permissoes``     ``ServicoComControleDeFuncao`` (Proxy) e ``PoliticaDeFuncoes``
 ``invariantes``    ``verificar_invariantes`` (testes e conferência de dados lidos do banco)
 

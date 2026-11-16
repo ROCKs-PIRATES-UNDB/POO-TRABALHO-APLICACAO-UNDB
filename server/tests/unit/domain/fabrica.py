@@ -28,9 +28,23 @@ from app.domain.tipos import (
     FuncaoFuncionario,
     TipoOperacao,
 )
+from app.domain.triagem import ServicoDeTriagem
 
 T0 = datetime(2026, 1, 5, 8, 0, tzinfo=timezone.utc)
 CARGA, DESCARGA = TipoOperacao.CARGA, TipoOperacao.DESCARGA
+
+
+def corromper(objeto, **campos) -> None:
+    """Grava ``campos`` direto no objeto, contornando as regras (só para testes).
+
+    Estado de ``Operacao``, ``Area``, ``Vaga``, ``Doca`` e ``Equipamento`` é somente leitura e só
+    muda por métodos que validam. Os testes de ``verificar_invariantes`` e de persistência
+    precisam de objetos JÁ corrompidos (como dados gravados por fora do sistema); este é o único
+    ponto que faz isso, para ficar óbvio e fácil de achar.
+    """
+    for nome, valor in campos.items():
+        privado = f"_{nome}"
+        setattr(objeto, privado if hasattr(objeto, privado) else nome, valor)
 
 
 def uid(n: int) -> UUID:
@@ -49,6 +63,7 @@ class Terminal:
 
     recursos: Recursos
     servico: ServicoDominioTerminal
+    triagem: ServicoDeTriagem
     recepcao: Funcionario
     inspetor: Funcionario
     operador: Funcionario
@@ -125,7 +140,7 @@ class Terminal:
         )
         motorista = Motorista(self._novo_id(), f"Motorista {n}", f"DOC{n}")
         carga = Carga("Carga de teste", frozenset(caracteristicas or (C.COMUM,)))
-        operacao = self.servico.criar_operacao(
+        operacao = self.triagem.criar_operacao(
             caminhao,
             motorista,
             carga,
@@ -149,9 +164,9 @@ class Terminal:
         s, ctx = self.servico, self.ctx(minutos)
         E = EstadoCaminhao
         if operacao.estado is E.AGUARDANDO_DOCUMENTACAO and estado is not E.AGUARDANDO_DOCUMENTACAO:
-            s.validar_documentacao(operacao, True, self.recepcao, ctx)
+            self.triagem.validar_documentacao(operacao, True, self.recepcao, ctx)
         if operacao.estado is E.AGUARDANDO_INSPECAO and estado is not E.AGUARDANDO_INSPECAO:
-            s.registrar_inspecao(operacao, "Aprovada", True, self.inspetor, ctx)
+            self.triagem.registrar_inspecao(operacao, "Aprovada", True, self.inspetor, ctx)
         if operacao.estado is E.AGUARDANDO_ENTRADA and estado is not E.AGUARDANDO_ENTRADA:
             vaga = s.previa_alocacao(operacao).vaga
             assert vaga is not None, "sem vaga livre para levar ao pátio"
@@ -222,6 +237,7 @@ def montar_terminal() -> Terminal:
     return Terminal(
         recursos=recursos,
         servico=ServicoDominioTerminal(recursos),
+        triagem=ServicoDeTriagem(),
         recepcao=func(41, "Rita", F.RECEPCAO),
         inspetor=func(42, "Iago", F.INSPETOR),
         operador=func(43, "Otávio", F.OPERADOR, CARGA, DESCARGA),

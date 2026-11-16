@@ -8,7 +8,7 @@ from app.domain.tipos import CaracteristicaCarga as C
 from app.domain.tipos import EstadoCaminhao as E
 from app.domain.tipos import EstadoRecurso as R
 from app.domain.tipos import TipoOperacao
-from tests.unit.domain.fabrica import CARGA, DESCARGA
+from tests.unit.domain.fabrica import CARGA, DESCARGA, corromper
 
 
 def _no_patio(t, *caracteristicas, tipo=DESCARGA, minutos=0):
@@ -225,7 +225,8 @@ class TestCompatibilidade:
     def test_vaga_atual_que_deixou_de_servir_e_trocada(self, t):
         """A vaga do pátio ficou em área interditada depois da entrada: ao iniciar, troca."""
         operacao = _no_patio(t)
-        t.area_comum.interditada = True  # interdição forçada (a API recusaria com vaga ocupada)
+        # interdição forçada: o domínio a recusaria com a vaga ocupada
+        corromper(t.area_comum, interditada=True)
         t.servico.iniciar_operacao(operacao, t.operador, t.ctx(5))
         assert t.recursos.vaga_da(operacao.id) is t.vaga_fria
         assert t.vaga_comum.estado is R.LIVRE and t.vaga_comum.operacao_id is None

@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import inspect
+import re
+
 import pytest
 
+from app.domain import permissoes
 from app.domain.erros import ErroDePermissao
 from app.domain.permissoes import (
     ALTERAR_INTERDICAO,
     ALTERAR_MANUTENCAO,
     POLITICA_VIGENTE,
     RESOLVER_OCORRENCIA,
+    SUPERVISAO,
     PoliticaDeFuncoes,
     ServicoComControleDeFuncao,
 )
+from app.domain.servico import ServicoDominioTerminal
 from app.domain.tipos import EstadoCaminhao as E
 from app.domain.tipos import FuncaoFuncionario as F
 from app.domain.tipos import TipoRecurso
@@ -95,7 +101,7 @@ class TestProxy:
 
     def test_demais_acoes_sao_delegadas_sem_restricao(self, t, protegido):
         modelo = t.chegar()
-        operacao = protegido.criar_operacao(
+        operacao = t.triagem.criar_operacao(
             modelo.caminhao,
             modelo.motorista,
             modelo.carga,
@@ -119,6 +125,90 @@ class TestProxy:
             protegido.nao_existe  # noqa: B018
         with pytest.raises(AttributeError):
             protegido._privado  # noqa: B018
+
+
+def _publicos(tipo) -> dict[str, inspect.Signature]:
+    return {
+        nome: inspect.signature(membro)
+        for nome, membro in inspect.getmembers(tipo, inspect.isfunction)
+        if not nome.startswith("_")
+    }
+
+
+class TestInterfaceDoProxy:
+    def test_nao_ha_delegacao_generica(self):
+        """Sem ``__getattr__``: nenhuma ação passa pelo proxy sem estar declarada nele."""
+        assert "__getattr__" not in vars(ServicoComControleDeFuncao)
+
+    def test_tem_exatamente_os_metodos_publicos_do_servico_com_a_mesma_assinatura(self):
+        doproxy, doservico = (
+            _publicos(ServicoComControleDeFuncao),
+            _publicos(ServicoDominioTerminal),
+        )
+        assert set(doproxy) == set(doservico)
+        diferentes = {n for n in doproxy if doproxy[n] != doservico[n]}
+        assert not diferentes, f"assinaturas diferentes: {sorted(diferentes)}"
+
+    def test_nao_usa_any_nas_assinaturas(self):
+        for nome, assinatura in _publicos(ServicoComControleDeFuncao).items():
+            assert "Any" not in str(assinatura), nome
+        assert not re.search(r"\bAny\b", inspect.getsource(permissoes))
+
+    def test_a_politica_vigente_nao_ganhou_linhas(self):
+        """O proxy pergunta por toda ação, mas só três têm função exigida (D4 segue aberta)."""
+        assert dict(POLITICA_VIGENTE._exigidas) == {
+            RESOLVER_OCORRENCIA: SUPERVISAO,
+            ALTERAR_MANUTENCAO: SUPERVISAO,
+            ALTERAR_INTERDICAO: SUPERVISAO,
+        }
+
+    def test_toda_acao_com_responsavel_pergunta_a_politica_com_o_nome_do_metodo(self, t):
+        perguntas: list[str] = []
+
+        class Espia(PoliticaDeFuncoes):
+            def verificar(self, acao, funcionario):
+                perguntas.append(acao)
+
+        proxy = ServicoComControleDeFuncao(t.servico, Espia({}))
+        op = t.levar_a(t.chegar(), E.NO_PATIO)
+        proxy.iniciar_operacao(op, t.operador, t.ctx(10))
+        proxy.interromper(op, "Chuva", t.operador, t.ctx(20))
+        proxy.cancelar(op, "Desistência", t.supervisor, t.ctx(30))
+        proxy.liberar_caminhao(op, t.recepcao, t.ctx(40))
+        outra = t.chegar()
+        proxy.autorizar_entrada(outra, t.vaga_comum.id, t.recepcao, t.ctx(5))
+        em_op = t.levar_a(t.chegar(), E.EM_OPERACAO)
+        proxy.finalizar_operacao(em_op, t.operador, t.ctx(50))
+        ocorrencia = proxy.interromper(outra, "Fila", t.operador, t.ctx(6))
+        proxy.resolver_ocorrencia(outra, ocorrencia.id, t.supervisor, t.ctx(7))
+        proxy.alterar_manutencao(TipoRecurso.DOCA, t.doca_comum.id, True, t.supervisor)
+        proxy.alterar_interdicao(t.area_fria.id, True, t.supervisor, "x")
+        assert set(perguntas) == {
+            "iniciar_operacao",
+            "interromper",
+            "cancelar",
+            "liberar_caminhao",
+            "autorizar_entrada",
+            "finalizar_operacao",
+            RESOLVER_OCORRENCIA,
+            ALTERAR_MANUTENCAO,
+            ALTERAR_INTERDICAO,
+        }
+
+    def test_acao_livre_hoje_passa_a_exigir_so_com_uma_linha_na_politica(self, t):
+        politica = PoliticaDeFuncoes({"cancelar": {F.SUPERVISOR}})
+        proxy = ServicoComControleDeFuncao(t.servico, politica)
+        op = t.chegar()
+        t.exigir_recusa_sem_efeito(
+            lambda: proxy.cancelar(op, "Desistência", t.recepcao, t.ctx(5)), ErroDePermissao
+        )
+        proxy.cancelar(op, "Desistência", t.supervisor, t.ctx(6))
+        assert op.cancelada
+
+    def test_consultas_delegam(self, t, protegido):
+        op = t.levar_a(t.chegar(), E.NO_PATIO)
+        assert protegido.previa_alocacao(op).completa
+        assert [i.operacao.id for i in protegido.ordenar_fila([op], t.ctx(5).instante)] == [op.id]
 
 
 class TestPoliticaPersonalizada:

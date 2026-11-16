@@ -22,41 +22,110 @@ from app.domain.tipos import EstadoRecurso, TipoOperacao, TipoRecurso
 
 @dataclass
 class Area:
+    """Área do pátio. ``interditada`` e o motivo só mudam por ``alterar_interdicao``."""
+
     id: UUID
     nome: str
     refrigerada: bool = False
     autorizada_carga_perigosa: bool = False
-    interditada: bool = False
-    motivo_interdicao: str | None = None
+    _interditada: bool = field(default=False, init=False)
+    _motivo_interdicao: str | None = field(default=None, init=False)
+
+    @classmethod
+    def reconstituir(
+        cls,
+        *,
+        id: UUID,  # noqa: A002
+        nome: str,
+        refrigerada: bool = False,
+        autorizada_carga_perigosa: bool = False,
+        interditada: bool = False,
+        motivo_interdicao: str | None = None,
+    ) -> Area:
+        """Reconstrói uma área já existente (dados lidos do banco), sem passar pela regra de
+        interdição, mas recusando o que não faz sentido (motivo sem interdição)."""
+        if motivo_interdicao is not None and not interditada:
+            raise ErroDeValidacao("Área não interditada não pode ter motivo de interdição.")
+        area = cls(
+            id=id,
+            nome=nome,
+            refrigerada=refrigerada,
+            autorizada_carga_perigosa=autorizada_carga_perigosa,
+        )
+        area._interditada = interditada
+        area._motivo_interdicao = motivo_interdicao
+        return area
+
+    @property
+    def interditada(self) -> bool:
+        return self._interditada
+
+    @property
+    def motivo_interdicao(self) -> str | None:
+        return self._motivo_interdicao
+
+    def alterar_interdicao(
+        self, interditada: bool, motivo: str | None = None, *, ha_recurso_ocupado: bool = False
+    ) -> None:
+        """Interdita ou reabre a área. A área não conhece suas vagas e docas: quem pergunta (o
+        ``Recursos``) informa se há recurso ocupado nela, e interditar assim é recusado."""
+        if interditada and ha_recurso_ocupado:
+            raise ErroDeDominio("Libere os recursos ocupados antes de interditar a área.")
+        self._interditada = interditada
+        self._motivo_interdicao = (motivo or "").strip() or None if interditada else None
 
 
 class _Ocupavel:
-    """Comportamento comum de vaga, doca e equipamento (ocupar, liberar, manutenção)."""
+    """Comportamento comum de vaga, doca e equipamento (ocupar, liberar, manutenção).
 
-    estado: EstadoRecurso
-    operacao_id: UUID | None
+    O estado e a operação ocupante só mudam pelos métodos abaixo (``estado`` e ``operacao_id``
+    são somente leitura); dados vindos do banco entram por ``reconstituir``.
+    """
+
+    _estado: EstadoRecurso
+    _operacao_id: UUID | None
     ESTADO_LIVRE: EstadoRecurso = EstadoRecurso.LIVRE
 
     @property
+    def estado(self) -> EstadoRecurso:
+        return self._estado
+
+    @property
+    def operacao_id(self) -> UUID | None:
+        return self._operacao_id
+
+    @property
     def livre(self) -> bool:
-        return self.estado is self.ESTADO_LIVRE
+        return self._estado is self.ESTADO_LIVRE
+
+    def _reconstituir_estado(self, estado: EstadoRecurso, operacao_id: UUID | None) -> None:
+        """Aplica o estado lido do banco, recusando combinações impossíveis: ocupado exige a
+        operação ocupante, e só o ocupado tem operação."""
+        if estado not in (self.ESTADO_LIVRE, EstadoRecurso.OCUPADO, EstadoRecurso.EM_MANUTENCAO):
+            raise ErroDeValidacao(f"Estado {estado.value} não existe para este tipo de recurso.")
+        if estado is EstadoRecurso.OCUPADO and operacao_id is None:
+            raise ErroDeValidacao("Recurso ocupado precisa da operação que o ocupa.")
+        if estado is not EstadoRecurso.OCUPADO and operacao_id is not None:
+            raise ErroDeValidacao("Só um recurso ocupado pode ter operação.")
+        self._estado = estado
+        self._operacao_id = operacao_id
 
     def ocupar(self, operacao_id: UUID) -> None:
         if not self.livre:
             raise ErroDeDominio("Recurso indisponível.")
-        self.estado = EstadoRecurso.OCUPADO
-        self.operacao_id = operacao_id
+        self._estado = EstadoRecurso.OCUPADO
+        self._operacao_id = operacao_id
 
     def liberar(self) -> None:
         """Devolve o recurso ao estado livre. Só age se estiver ocupado."""
-        if self.estado is EstadoRecurso.OCUPADO:
-            self.estado = self.ESTADO_LIVRE
-            self.operacao_id = None
+        if self._estado is EstadoRecurso.OCUPADO:
+            self._estado = self.ESTADO_LIVRE
+            self._operacao_id = None
 
     def alterar_manutencao(self, em_manutencao: bool) -> None:
-        if self.estado is EstadoRecurso.OCUPADO:
+        if self._estado is EstadoRecurso.OCUPADO:
             raise ErroDeDominio("Não é possível alterar manutenção de recurso ocupado.")
-        self.estado = EstadoRecurso.EM_MANUTENCAO if em_manutencao else self.ESTADO_LIVRE
+        self._estado = EstadoRecurso.EM_MANUTENCAO if em_manutencao else self.ESTADO_LIVRE
 
 
 @dataclass
@@ -64,8 +133,22 @@ class Vaga(_Ocupavel):
     id: UUID
     codigo: str
     area: Area
-    estado: EstadoRecurso = EstadoRecurso.LIVRE
-    operacao_id: UUID | None = None
+    _estado: EstadoRecurso = field(default=EstadoRecurso.LIVRE, init=False)
+    _operacao_id: UUID | None = field(default=None, init=False)
+
+    @classmethod
+    def reconstituir(
+        cls,
+        *,
+        id: UUID,  # noqa: A002
+        codigo: str,
+        area: Area,
+        estado: EstadoRecurso = EstadoRecurso.LIVRE,
+        operacao_id: UUID | None = None,
+    ) -> Vaga:
+        vaga = cls(id=id, codigo=codigo, area=area)
+        vaga._reconstituir_estado(estado, operacao_id)
+        return vaga
 
 
 @dataclass
@@ -74,8 +157,23 @@ class Doca(_Ocupavel):
     codigo: str
     area: Area
     tipo: TipoOperacao | None = None  # None = aceita carga e descarga
-    estado: EstadoRecurso = EstadoRecurso.LIVRE
-    operacao_id: UUID | None = None
+    _estado: EstadoRecurso = field(default=EstadoRecurso.LIVRE, init=False)
+    _operacao_id: UUID | None = field(default=None, init=False)
+
+    @classmethod
+    def reconstituir(
+        cls,
+        *,
+        id: UUID,  # noqa: A002
+        codigo: str,
+        area: Area,
+        tipo: TipoOperacao | None = None,
+        estado: EstadoRecurso = EstadoRecurso.LIVRE,
+        operacao_id: UUID | None = None,
+    ) -> Doca:
+        doca = cls(id=id, codigo=codigo, area=area, tipo=tipo)
+        doca._reconstituir_estado(estado, operacao_id)
+        return doca
 
 
 @dataclass
@@ -86,13 +184,35 @@ class Equipamento(_Ocupavel):
         {TipoOperacao.CARGA, TipoOperacao.DESCARGA}
     )
     aceita_carga_fragil: bool = False
-    estado: EstadoRecurso = EstadoRecurso.DISPONIVEL
-    operacao_id: UUID | None = None
+    _estado: EstadoRecurso = field(default=EstadoRecurso.DISPONIVEL, init=False)
+    _operacao_id: UUID | None = field(default=None, init=False)
 
     ESTADO_LIVRE = EstadoRecurso.DISPONIVEL
 
     def __post_init__(self) -> None:
         self.tipos_compativeis = frozenset(self.tipos_compativeis)
+
+    @classmethod
+    def reconstituir(
+        cls,
+        *,
+        id: UUID,  # noqa: A002
+        nome: str,
+        tipos_compativeis: frozenset[TipoOperacao] = frozenset(
+            {TipoOperacao.CARGA, TipoOperacao.DESCARGA}
+        ),
+        aceita_carga_fragil: bool = False,
+        estado: EstadoRecurso = EstadoRecurso.DISPONIVEL,
+        operacao_id: UUID | None = None,
+    ) -> Equipamento:
+        equipamento = cls(
+            id=id,
+            nome=nome,
+            tipos_compativeis=tipos_compativeis,
+            aceita_carga_fragil=aceita_carga_fragil,
+        )
+        equipamento._reconstituir_estado(estado, operacao_id)
+        return equipamento
 
 
 def _ids_unicos(itens: list, rotulo: str) -> None:
@@ -216,10 +336,6 @@ class Recursos:
     ) -> Area:
         area = self.obter_area(area_id)
         com_area: list[Vaga | Doca] = [*self.vagas, *self.docas]
-        if interditada and any(
-            r.area.id == area.id and r.estado is EstadoRecurso.OCUPADO for r in com_area
-        ):
-            raise ErroDeDominio("Libere os recursos ocupados antes de interditar a área.")
-        area.interditada = interditada
-        area.motivo_interdicao = (motivo or "").strip() or None if interditada else None
+        ocupado = any(r.area.id == area.id and r.estado is EstadoRecurso.OCUPADO for r in com_area)
+        area.alterar_interdicao(interditada, motivo, ha_recurso_ocupado=ocupado)
         return area

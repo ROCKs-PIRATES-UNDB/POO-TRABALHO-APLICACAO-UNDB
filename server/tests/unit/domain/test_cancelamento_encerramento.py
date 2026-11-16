@@ -166,8 +166,8 @@ class TestFinalizarELiberar:
 def test_fluxo_completo_com_inspecao_e_interrupcao(t):
     """Chegada, documentação, entrada, início, parada, retomada, fim e liberação."""
     operacao = t.chegar(documentacao_regular=False, exige_inspecao=True)
-    t.servico.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
-    t.servico.validar_documentacao(operacao, True, t.recepcao, t.ctx(2))
+    t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
+    t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(2))
     assert operacao.estado is E.AGUARDANDO_ENTRADA
     t.servico.autorizar_entrada(operacao, t.vaga_comum.id, t.recepcao, t.ctx(3))
     t.servico.iniciar_operacao(operacao, t.operador, t.ctx(4))

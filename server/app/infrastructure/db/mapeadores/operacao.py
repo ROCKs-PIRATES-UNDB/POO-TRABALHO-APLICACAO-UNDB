@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.application.erros import ErroDeUso
+from app.application.erros import DadosInconsistentes, ErroDeUso
 from app.domain.cadastro import Carga
+from app.domain.erros import ErroDeValidacao
 from app.domain.operacao import Operacao
 from app.domain.registros import EventoHistorico, Inspecao, Interrupcao, Ocorrencia
 from app.domain.tipos import TipoRecurso
@@ -94,28 +95,33 @@ def operacao_para_dominio(m: OperacaoModelo) -> Operacao:
     # quando duas paradas acontecem no mesmo instante.
     ordem = {o.id: o.ordem for o in m.ocorrencias}
     interrupcoes = sorted(m.interrupcoes, key=lambda i: ordem[i.ocorrencia_id])
-    return Operacao.reconstituir(
-        id=m.id,
-        caminhao=caminhao_para_dominio(m.caminhao),
-        motorista=motorista_para_dominio(m.motorista),
-        carga=Carga(m.descricao_carga, frozenset(m.caracteristicas)),
-        tipo=m.tipo,
-        chegada_em=m.chegada_em,
-        estado=m.estado,
-        documentacao_regular=m.documentacao_regular,
-        exige_inspecao=m.exige_inspecao,
-        responsavel_id=m.responsavel_id,
-        iniciada_em=m.iniciada_em,
-        finalizada_em=m.finalizada_em,
-        cancelada=m.cancelada,
-        motivo_cancelamento=m.motivo_cancelamento,
-        tempo_operado=m.tempo_operado,
-        trecho_iniciado_em=m.trecho_iniciado_em,
-        historico=[evento_para_dominio(e) for e in m.eventos],
-        inspecoes=[inspecao_para_dominio(i) for i in m.inspecoes],
-        ocorrencias=[ocorrencia_para_dominio(o) for o in m.ocorrencias],
-        interrupcoes=[interrupcao_para_dominio(i) for i in interrupcoes],
-    )
+    try:
+        return Operacao.reconstituir(
+            id=m.id,
+            caminhao=caminhao_para_dominio(m.caminhao),
+            motorista=motorista_para_dominio(m.motorista),
+            carga=Carga(m.descricao_carga, frozenset(m.caracteristicas)),
+            tipo=m.tipo,
+            chegada_em=m.chegada_em,
+            estado=m.estado,
+            documentacao_regular=m.documentacao_regular,
+            exige_inspecao=m.exige_inspecao,
+            responsavel_id=m.responsavel_id,
+            iniciada_em=m.iniciada_em,
+            finalizada_em=m.finalizada_em,
+            cancelada=m.cancelada,
+            motivo_cancelamento=m.motivo_cancelamento,
+            tempo_operado=m.tempo_operado,
+            trecho_iniciado_em=m.trecho_iniciado_em,
+            historico=[evento_para_dominio(e) for e in m.eventos],
+            inspecoes=[inspecao_para_dominio(i) for i in m.inspecoes],
+            ocorrencias=[ocorrencia_para_dominio(o) for o in m.ocorrencias],
+            interrupcoes=[interrupcao_para_dominio(i) for i in interrupcoes],
+        )
+    except ErroDeValidacao as erro:
+        raise DadosInconsistentes(
+            f"Operação {m.id} gravada com dados incoerentes: {erro}"
+        ) from erro
 
 
 # --- domínio -> banco -----------------------------------------------------------------------

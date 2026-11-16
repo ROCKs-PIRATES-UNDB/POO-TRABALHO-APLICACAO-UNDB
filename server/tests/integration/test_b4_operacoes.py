@@ -296,7 +296,7 @@ class TestSalvar:
         t, op = self._preparar(fabrica)
         with fabrica() as uow:
             lida = uow.operacoes.obter(op.id)
-            lida.mudar_estado(E.AGUARDANDO_RECURSO, t.ctx(50), t.operador.id)
+            lida.registrar_espera_por_recurso(t.ctx(50), t.operador.id)
             lida.registrar_evento(TipoEvento.OCORRENCIA, "Sem doca", t.ctx(50), t.operador.id)
             uow.operacoes.salvar(lida)
             uow.commit()
@@ -306,7 +306,7 @@ class TestSalvar:
         relida = _lida(fabrica, op.id)
         assert relida.estado is E.AGUARDANDO_RECURSO
         assert [e.descricao for e in relida.historico][-1] == "Sem doca"
-        # mudar_estado registra o seu próprio evento; o outro é o registrado na mão.
+        # a espera por recurso registra o seu próprio evento; o outro é o registrado na mão.
         assert len(relida.historico) == len(op.historico) + 2
         assert relida.historico[-2].estado_novo is E.AGUARDANDO_RECURSO
 

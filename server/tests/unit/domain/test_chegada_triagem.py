@@ -6,7 +6,7 @@ import pytest
 
 from app.domain.erros import ErroDeDominio, ErroDeValidacao
 from app.domain.tipos import EstadoCaminhao as E
-from app.domain.tipos import EstadoOcorrencia, TipoEvento, TipoOcorrencia
+from app.domain.tipos import EstadoOcorrencia, TipoEvento, TipoOcorrencia, TipoOperacao
 from tests.unit.domain.fabrica import T0
 
 
@@ -51,13 +51,13 @@ class TestChegada:
 class TestDocumentacao:
     def test_regular_libera_para_entrada(self, t):
         operacao = t.chegar(documentacao_regular=False)
-        assert t.servico.validar_documentacao(operacao, True, t.recepcao, t.ctx(1)) is None
+        assert t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(1)) is None
         assert operacao.estado is E.AGUARDANDO_ENTRADA and operacao.documentacao_regular
         assert t.eventos(operacao) == ["CHEGADA", "MUDANCA_ESTADO"]
 
     def test_irregular_abre_ocorrencia_e_mantem_a_etapa(self, t):
         operacao = t.chegar(documentacao_regular=False)
-        ocorrencia = t.servico.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
+        ocorrencia = t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
         assert operacao.estado is E.AGUARDANDO_DOCUMENTACAO
         assert ocorrencia.tipo is TipoOcorrencia.DOCUMENTACAO_IRREGULAR
         assert ocorrencia.descricao == "Documentação irregular na chegada."
@@ -71,7 +71,7 @@ class TestDocumentacao:
     def test_so_na_triagem(self, t, estado):
         operacao = t.levar_a(t.chegar(exige_inspecao=estado is E.AGUARDANDO_INSPECAO), estado)
         erro = t.exigir_recusa_sem_efeito(
-            lambda: t.servico.validar_documentacao(operacao, True, t.recepcao, t.ctx(1))
+            lambda: t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(1))
         )
         assert erro.mensagem == "Documentação só pode ser validada na triagem."
 
@@ -79,14 +79,14 @@ class TestDocumentacao:
         """B-04: comportamento do original e do Front, mantido e registrado como pendente."""
         operacao = t.chegar(documentacao_regular=False)
         for _ in range(2):
-            t.servico.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
+            t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
         assert len(operacao.ocorrencias) == 2
 
 
 class TestInspecao:
     def test_aprovada_libera_para_entrada(self, t):
         operacao = t.chegar(exige_inspecao=True)
-        inspecao = t.servico.registrar_inspecao(operacao, " Lacre ok ", True, t.inspetor, t.ctx(2))
+        inspecao = t.triagem.registrar_inspecao(operacao, " Lacre ok ", True, t.inspetor, t.ctx(2))
         assert operacao.estado is E.AGUARDANDO_ENTRADA
         assert inspecao.aprovado and inspecao.resultado == "Lacre ok"
         assert inspecao.responsavel_id == t.inspetor.id
@@ -95,22 +95,22 @@ class TestInspecao:
 
     def test_reprovada_volta_para_documentacao(self, t):
         operacao = t.chegar(exige_inspecao=True)
-        inspecao = t.servico.registrar_inspecao(
+        inspecao = t.triagem.registrar_inspecao(
             operacao, "Lacre violado", False, t.inspetor, t.ctx(2)
         )
         assert operacao.estado is E.AGUARDANDO_DOCUMENTACAO and not inspecao.aprovado
 
     def test_depois_de_reprovada_a_documentacao_regular_libera_a_entrada(self, t):
         operacao = t.chegar(exige_inspecao=True)
-        t.servico.registrar_inspecao(operacao, "Reprovada", False, t.inspetor, t.ctx(2))
-        t.servico.validar_documentacao(operacao, True, t.recepcao, t.ctx(3))
+        t.triagem.registrar_inspecao(operacao, "Reprovada", False, t.inspetor, t.ctx(2))
+        t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(3))
         assert operacao.estado is E.AGUARDANDO_ENTRADA
 
     @pytest.mark.parametrize("resultado", ["", "   ", None])
     def test_resultado_e_obrigatorio_e_nada_muda(self, t, resultado):
         operacao = t.chegar(exige_inspecao=True)
         erro = t.exigir_recusa_sem_efeito(
-            lambda: t.servico.registrar_inspecao(operacao, resultado, True, t.inspetor, t.ctx(2))
+            lambda: t.triagem.registrar_inspecao(operacao, resultado, True, t.inspetor, t.ctx(2))
         )
         assert erro.mensagem == "Informe o resultado da inspeção."
 
@@ -122,7 +122,7 @@ class TestInspecao:
             t.chegar(documentacao_regular=estado is not E.AGUARDANDO_DOCUMENTACAO), estado
         )
         erro = t.exigir_recusa_sem_efeito(
-            lambda: t.servico.registrar_inspecao(operacao, "ok", True, t.inspetor, t.ctx(2))
+            lambda: t.triagem.registrar_inspecao(operacao, "ok", True, t.inspetor, t.ctx(2))
         )
         assert erro.mensagem == "Caminhão não está aguardando inspeção."
 
@@ -155,3 +155,67 @@ def test_ocorrencia_inexistente(t):
     operacao = t.chegar()
     with pytest.raises(ErroDeDominio, match="não encontrada"):
         operacao.ocorrencia(t.ctx().novo_id())
+
+
+def _etapa(operacao) -> E:
+    return operacao.estado
+
+
+class TestTriagemIndependente:
+    """M-03: a triagem não precisa de ``Recursos`` (nem do serviço que os coordena)."""
+
+    def test_o_servico_de_triagem_nao_recebe_recursos(self):
+        from app.domain.triagem import ServicoDeTriagem
+
+        assert ServicoDeTriagem.__init__ is object.__init__  # sem estado nem dependências
+        ServicoDeTriagem()  # sem argumentos
+
+    def test_o_modulo_nao_importa_recursos_alocacao_nem_o_servico_de_recursos(self):
+        import ast
+        from pathlib import Path
+
+        import app.domain.triagem as modulo
+
+        arvore = ast.parse(Path(modulo.__file__).read_text(encoding="utf-8"))
+        importados = {
+            no.module for no in ast.walk(arvore) if isinstance(no, ast.ImportFrom) and no.module
+        }
+        proibidos = {"app.domain.recursos", "app.domain.alocacao", "app.domain.servico"}
+        assert not importados & proibidos
+
+    def test_triagem_completa_sem_nenhum_recurso(self, t):
+        from app.domain.triagem import ServicoDeTriagem
+
+        triagem = ServicoDeTriagem()
+        modelo = t.chegar()
+        com_inspecao = triagem.criar_operacao(
+            modelo.caminhao,
+            modelo.motorista,
+            modelo.carga,
+            TipoOperacao.DESCARGA,
+            t.recepcao,
+            t.ctx(1),
+            documentacao_regular=True,
+            exige_inspecao=True,
+        )
+        assert _etapa(com_inspecao) is E.AGUARDANDO_INSPECAO
+        triagem.registrar_inspecao(com_inspecao, "Lacre ok", True, t.inspetor, t.ctx(2))
+        assert _etapa(com_inspecao) is E.AGUARDANDO_ENTRADA
+        irregular = triagem.criar_operacao(
+            modelo.caminhao,
+            modelo.motorista,
+            modelo.carga,
+            TipoOperacao.CARGA,
+            t.recepcao,
+            t.ctx(3),
+            documentacao_regular=False,
+        )
+        assert _etapa(irregular) is E.AGUARDANDO_DOCUMENTACAO
+        triagem.validar_documentacao(irregular, True, t.recepcao, t.ctx(4))
+        assert _etapa(irregular) is E.AGUARDANDO_ENTRADA
+
+    def test_o_servico_de_recursos_nao_faz_mais_triagem(self):
+        from app.domain.servico import ServicoDominioTerminal
+
+        for nome in ("criar_operacao", "validar_documentacao", "registrar_inspecao"):
+            assert not hasattr(ServicoDominioTerminal, nome)

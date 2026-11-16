@@ -1,7 +1,13 @@
 """Verificador de invariantes do domínio.
 
-Recebe operações e recursos e devolve a lista de violações (vazia = consistente). Serve para
-testes, para conferir dados lidos do banco e para depurar. NÃO corrige nada.
+Recebe operações e recursos e devolve a lista de violações (vazia = consistente). NÃO corrige
+nada. Duas formas:
+
+- ``verificar_invariantes``: o terminal inteiro (testes, conferência de dados lidos do banco,
+  depuração).
+- ``verificar_invariantes_das_operacoes``: só as operações dadas e os recursos que elas ocupam.
+  É o que a camada de aplicação roda depois de uma mudança e antes do ``commit`` (ver
+  ``app.application.invariantes``), sem varrer as demais operações do terminal.
 
 Invariantes, de acordo com o fluxo:
 
@@ -172,5 +178,31 @@ def verificar_invariantes(operacoes: Iterable[Operacao], recursos: Recursos) -> 
         *recursos.equipamentos,
     ]
     for recurso in todos:
+        violacoes.extend(_violacoes_do_recurso(recurso, por_id))
+    return violacoes
+
+
+def verificar_invariantes_das_operacoes(
+    operacoes: Iterable[Operacao], recursos: Recursos
+) -> list[Violacao]:
+    """As mesmas regras, restritas às ``operacoes`` dadas e aos recursos ocupados por elas.
+
+    Cobre o que uma ação sobre essas operações pode ter quebrado: a operação ocupando recurso a
+    mais ou a menos para a sua etapa, e cada recurso que ela ocupa (área, tipo de doca,
+    compatibilidade do equipamento). Não julga recursos de outras operações. Para isso, use
+    ``verificar_invariantes``.
+    """
+    operacoes = list(operacoes)
+    por_id = {op.id: op for op in operacoes}
+    violacoes: list[Violacao] = []
+    for op in operacoes:
+        violacoes.extend(_violacoes_da_operacao(op, recursos))
+    todos: list[Vaga | Doca | Equipamento] = [
+        *recursos.vagas,
+        *recursos.docas,
+        *recursos.equipamentos,
+    ]
+    ocupados = [r for r in todos if r.operacao_id in por_id]
+    for recurso in ocupados:
         violacoes.extend(_violacoes_do_recurso(recurso, por_id))
     return violacoes

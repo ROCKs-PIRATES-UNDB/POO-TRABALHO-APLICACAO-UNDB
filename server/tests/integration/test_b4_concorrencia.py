@@ -227,7 +227,7 @@ def _cadastrar(fabrica, t, *, motoristas: int = 2):
 class TestDuasOperacoesAtivasNoMesmoCaminhao:
     @staticmethod
     def _nova_operacao(t, caminhao, motorista, minutos):
-        return t.servico.criar_operacao(
+        return t.triagem.criar_operacao(
             caminhao,
             motorista,
             Carga("Carga", frozenset({C.COMUM})),

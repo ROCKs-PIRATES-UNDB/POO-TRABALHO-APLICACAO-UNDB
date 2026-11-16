@@ -5,6 +5,9 @@
 escolha e a reserva de vaga, doca e equipamento ficam em ``alocacao.py`` e ``servico.py``, que
 consultam ``Recursos``.
 
+Quem está fora do domínio NÃO chama os ``registrar_*`` daqui: usa ``ServicoDominioTerminal``, que
+muda a operação e os recursos juntos (ver ``servico.py``).
+
 Toda mudança valida ANTES de alterar. Se levantar erro, a operação continua exatamente como
 estava (sem evento parcial, sem estado trocado).
 """
@@ -52,57 +55,211 @@ def _arredondar_minutos(duracao: timedelta) -> int:
     return int(max(0.0, duracao.total_seconds()) / 60 + 0.5)
 
 
-@dataclass
+def _exigir_ciclo_de_vida_coerente(
+    estado: EstadoCaminhao,
+    iniciada_em: datetime | None,
+    finalizada_em: datetime | None,
+    cancelada: bool,
+    motivo_cancelamento: str | None,
+    tempo_operado: timedelta,
+    trecho_iniciado_em: datetime | None,
+) -> None:
+    if tempo_operado < timedelta(0):
+        raise ErroDeValidacao("Tempo operado não pode ser negativo.")
+    if estado is E.EM_OPERACAO and (iniciada_em is None or trecho_iniciado_em is None):
+        raise ErroDeValidacao("Operação em andamento precisa de início e de trecho aberto.")
+    if estado is not E.EM_OPERACAO and trecho_iniciado_em is not None:
+        raise ErroDeValidacao("Só uma operação em andamento pode ter trecho aberto.")
+    encerrada = estado in (E.AGUARDANDO_LIBERACAO, E.FINALIZADO)
+    if finalizada_em is not None and not encerrada:
+        raise ErroDeValidacao(
+            "Operação com fim registrado precisa estar em liberação ou finalizada."
+        )
+    if cancelada and not encerrada:
+        raise ErroDeValidacao("Operação cancelada precisa estar em liberação ou finalizada.")
+    if cancelada and not (motivo_cancelamento or "").strip():
+        raise ErroDeValidacao("Operação cancelada precisa de motivo.")
+    if not cancelada and motivo_cancelamento is not None:
+        raise ErroDeValidacao("Motivo de cancelamento sem operação cancelada.")
+
+
+@dataclass(init=False)
 class Operacao:
+    """Aggregate root do ciclo de vida de um caminhão no terminal.
+
+    Identidade e dados da chegada (``caminhao``, ``motorista``, ``carga``, ``tipo``, ...) são
+    informados na criação. O ESTADO (etapa, documentação, responsável, início, fim, cancelamento,
+    tempo operado) é somente leitura: só muda pelos métodos ``registrar_*``/``validar_*``/
+    ``registrar_interrupcao``, cada um validando antes de alterar. Uma operação nova sempre nasce
+    na etapa que o fluxo define para a chegada; para reconstruir uma já existente (leitura do
+    banco), use ``reconstituir``, que recusa combinações que o ciclo de vida nunca produz.
+    """
+
     id: UUID
     caminhao: Caminhao
     motorista: Motorista  # D7.1: quem conduz NESTA viagem (o caminhão não guarda motorista)
     carga: Carga
     tipo: TipoOperacao
     chegada_em: datetime
-    estado: EstadoCaminhao
-    documentacao_regular: bool
-    exige_inspecao: bool = False
-    responsavel_id: UUID | None = None
-    iniciada_em: datetime | None = None
-    finalizada_em: datetime | None = None
-    cancelada: bool = False
-    motivo_cancelamento: str | None = None
+    exige_inspecao: bool
+    _estado: EstadoCaminhao
+    _documentacao_regular: bool
+    _responsavel_id: UUID | None
+    _iniciada_em: datetime | None
+    _finalizada_em: datetime | None
+    _cancelada: bool
+    _motivo_cancelamento: str | None
     # Tempo efetivamente operado, somado por trechos EM_OPERACAO (paradas não contam).
-    tempo_operado: timedelta = timedelta(0)
-    trecho_iniciado_em: datetime | None = None
+    _tempo_operado: timedelta
+    _trecho_iniciado_em: datetime | None
 
-    _historico: list[EventoHistorico] = field(default_factory=list, init=False, repr=False)
-    _inspecoes: list[Inspecao] = field(default_factory=list, init=False, repr=False)
-    _ocorrencias: list[Ocorrencia] = field(default_factory=list, init=False, repr=False)
-    _interrupcoes: list[Interrupcao] = field(default_factory=list, init=False, repr=False)
+    _historico: list[EventoHistorico] = field(repr=False)
+    _inspecoes: list[Inspecao] = field(repr=False)
+    _ocorrencias: list[Ocorrencia] = field(repr=False)
+    _interrupcoes: list[Interrupcao] = field(repr=False)
 
-    def __post_init__(self) -> None:
-        self.chegada_em = instante_utc(self.chegada_em, "chegada_em")
-        if self.iniciada_em is not None:
-            self.iniciada_em = instante_utc(self.iniciada_em, "iniciada_em")
-        if self.finalizada_em is not None:
-            self.finalizada_em = instante_utc(self.finalizada_em, "finalizada_em")
-        if self.trecho_iniciado_em is not None:
-            self.trecho_iniciado_em = instante_utc(self.trecho_iniciado_em, "trecho_iniciado_em")
+    def __init__(
+        self,
+        id: UUID,  # noqa: A002
+        caminhao: Caminhao,
+        motorista: Motorista,
+        carga: Carga,
+        tipo: TipoOperacao,
+        chegada_em: datetime,
+        documentacao_regular: bool,
+        exige_inspecao: bool = False,
+        responsavel_id: UUID | None = None,
+    ) -> None:
+        if not isinstance(tipo, TipoOperacao):
+            raise ErroDeValidacao("Tipo de operação inválido.")
+        self.id = id
+        self.caminhao = caminhao
+        self.motorista = motorista
+        self.carga = carga
+        self.tipo = tipo
+        self.chegada_em = instante_utc(chegada_em, "chegada_em")
+        self.exige_inspecao = exige_inspecao
+        self._estado = estado_inicial(documentacao_regular, exige_inspecao)
+        self._documentacao_regular = documentacao_regular
+        self._responsavel_id = responsavel_id
+        self._iniciada_em = None
+        self._finalizada_em = None
+        self._cancelada = False
+        self._motivo_cancelamento = None
+        self._tempo_operado = timedelta(0)
+        self._trecho_iniciado_em = None
+        self._historico = []
+        self._inspecoes = []
+        self._ocorrencias = []
+        self._interrupcoes = []
 
     @classmethod
     def reconstituir(
         cls,
         *,
+        id: UUID,  # noqa: A002
+        caminhao: Caminhao,
+        motorista: Motorista,
+        carga: Carga,
+        tipo: TipoOperacao,
+        chegada_em: datetime,
+        estado: EstadoCaminhao,
+        documentacao_regular: bool,
+        exige_inspecao: bool = False,
+        responsavel_id: UUID | None = None,
+        iniciada_em: datetime | None = None,
+        finalizada_em: datetime | None = None,
+        cancelada: bool = False,
+        motivo_cancelamento: str | None = None,
+        tempo_operado: timedelta = timedelta(0),
+        trecho_iniciado_em: datetime | None = None,
         historico: list[EventoHistorico] | None = None,
         inspecoes: list[Inspecao] | None = None,
         ocorrencias: list[Ocorrencia] | None = None,
         interrupcoes: list[Interrupcao] | None = None,
-        **campos,  # noqa: ANN003
     ) -> Operacao:
-        """Monta uma operação já existente (leitura do banco) sem gerar eventos novos."""
-        operacao = cls(**campos)
+        """Monta uma operação já existente (leitura do banco) sem gerar eventos novos.
+
+        Não refaz o fluxo, mas recusa (``ErroDeValidacao``) o que o ciclo de vida nunca produz:
+        em operação sem início ou sem trecho aberto, trecho aberto fora de ``EM_OPERACAO``, fim
+        antes de ``AGUARDANDO_LIBERACAO``, cancelamento sem motivo (ou motivo sem cancelamento),
+        cancelamento fora de ``AGUARDANDO_LIBERACAO``/``FINALIZADO`` e tempo operado negativo.
+        """
+        if not isinstance(estado, EstadoCaminhao):
+            raise ErroDeValidacao("Estado da operação inválido.")
+        operacao = cls(
+            id=id,
+            caminhao=caminhao,
+            motorista=motorista,
+            carga=carga,
+            tipo=tipo,
+            chegada_em=chegada_em,
+            documentacao_regular=documentacao_regular,
+            exige_inspecao=exige_inspecao,
+            responsavel_id=responsavel_id,
+        )
+        iniciada_em = None if iniciada_em is None else instante_utc(iniciada_em, "iniciada_em")
+        finalizada_em = (
+            None if finalizada_em is None else instante_utc(finalizada_em, "finalizada_em")
+        )
+        trecho_iniciado_em = (
+            None
+            if trecho_iniciado_em is None
+            else instante_utc(trecho_iniciado_em, "trecho_iniciado_em")
+        )
+        _exigir_ciclo_de_vida_coerente(
+            estado, iniciada_em, finalizada_em, cancelada, motivo_cancelamento,
+            tempo_operado, trecho_iniciado_em,
+        )  # fmt: skip
+        operacao._estado = estado
+        operacao._iniciada_em = iniciada_em
+        operacao._finalizada_em = finalizada_em
+        operacao._cancelada = cancelada
+        operacao._motivo_cancelamento = motivo_cancelamento
+        operacao._tempo_operado = tempo_operado
+        operacao._trecho_iniciado_em = trecho_iniciado_em
         operacao._historico.extend(historico or [])
         operacao._inspecoes.extend(inspecoes or [])
         operacao._ocorrencias.extend(ocorrencias or [])
         operacao._interrupcoes.extend(interrupcoes or [])
         return operacao
+
+    # --- estado (somente leitura) ------------------------------------------------------------
+    @property
+    def estado(self) -> EstadoCaminhao:
+        return self._estado
+
+    @property
+    def documentacao_regular(self) -> bool:
+        return self._documentacao_regular
+
+    @property
+    def responsavel_id(self) -> UUID | None:
+        return self._responsavel_id
+
+    @property
+    def iniciada_em(self) -> datetime | None:
+        return self._iniciada_em
+
+    @property
+    def finalizada_em(self) -> datetime | None:
+        return self._finalizada_em
+
+    @property
+    def cancelada(self) -> bool:
+        return self._cancelada
+
+    @property
+    def motivo_cancelamento(self) -> str | None:
+        return self._motivo_cancelamento
+
+    @property
+    def tempo_operado(self) -> timedelta:
+        return self._tempo_operado
+
+    @property
+    def trecho_iniciado_em(self) -> datetime | None:
+        return self._trecho_iniciado_em
 
     # --- leitura -----------------------------------------------------------------------------
     @property
@@ -187,19 +344,19 @@ class Operacao:
         if not self.estado_fluxo.permite(destino):
             raise TransicaoInvalida(f"Transição inválida: {self.estado.value} → {destino.value}.")
 
-    def mudar_estado(
+    def _mudar_estado(
         self, destino: EstadoCaminhao, ctx: Contexto, responsavel_id: UUID | None = None
     ) -> None:
         self.verificar_transicao(destino)
         anterior = self.estado
         if anterior is E.EM_OPERACAO and self.trecho_iniciado_em is not None:
-            self.tempo_operado = self.tempo_operado_ate(ctx.instante)
-            self.trecho_iniciado_em = None
-        self.estado = destino
+            self._tempo_operado = self.tempo_operado_ate(ctx.instante)
+            self._trecho_iniciado_em = None
+        self._estado = destino
         if destino is E.EM_OPERACAO:
-            self.trecho_iniciado_em = ctx.instante
+            self._trecho_iniciado_em = ctx.instante
         if responsavel_id is not None:
-            self.responsavel_id = responsavel_id
+            self._responsavel_id = responsavel_id
         self.registrar_evento(
             TipoEvento.MUDANCA_ESTADO,
             f"Estado alterado para {destino.value}.",
@@ -216,9 +373,9 @@ class Operacao:
         """Regular: vai a ``AGUARDANDO_ENTRADA``. Irregular: abre ocorrência e mantém a etapa."""
         if self.estado is not E.AGUARDANDO_DOCUMENTACAO:
             raise ErroDeDominio("Documentação só pode ser validada na triagem.")
-        self.documentacao_regular = regular
+        self._documentacao_regular = regular
         if regular:
-            self.mudar_estado(E.AGUARDANDO_ENTRADA, ctx, responsavel_id)
+            self._mudar_estado(E.AGUARDANDO_ENTRADA, ctx, responsavel_id)
             return None
         return self.registrar_ocorrencia(
             TipoOcorrencia.DOCUMENTACAO_IRREGULAR,
@@ -247,7 +404,7 @@ class Operacao:
         )
         self._inspecoes.append(inspecao)
         self.registrar_evento(TipoEvento.INSPECAO, inspecao.resultado, ctx, responsavel_id)
-        self.mudar_estado(
+        self._mudar_estado(
             E.AGUARDANDO_ENTRADA if aprovada else E.AGUARDANDO_DOCUMENTACAO, ctx, responsavel_id
         )
         return inspecao
@@ -262,7 +419,7 @@ class Operacao:
         self.registrar_evento(
             TipoEvento.ALOCACAO_RECURSO, "Vaga de pátio alocada na entrada.", ctx, responsavel_id
         )
-        self.mudar_estado(E.NO_PATIO, ctx, responsavel_id)
+        self._mudar_estado(E.NO_PATIO, ctx, responsavel_id)
 
     # --- início, espera, retomada ------------------------------------------------------------
     def verificar_pode_iniciar(self) -> None:
@@ -276,7 +433,7 @@ class Operacao:
         estava aguardando, não muda nada e não gera evento."""
         self.verificar_pode_iniciar()
         if self.estado is E.NO_PATIO:
-            self.mudar_estado(E.AGUARDANDO_RECURSO, ctx, responsavel_id)
+            self._mudar_estado(E.AGUARDANDO_RECURSO, ctx, responsavel_id)
 
     def registrar_inicio(self, ctx: Contexto, responsavel_id: UUID | None = None) -> bool:
         """Registra início ou retomada. Devolve ``True`` quando é retomada."""
@@ -287,9 +444,9 @@ class Operacao:
         self.registrar_evento(
             TipoEvento.ALOCACAO_RECURSO, "Vaga, doca e equipamento alocados.", ctx, responsavel_id
         )
-        self.mudar_estado(E.EM_OPERACAO, ctx, responsavel_id)
+        self._mudar_estado(E.EM_OPERACAO, ctx, responsavel_id)
         if self.iniciada_em is None:
-            self.iniciada_em = ctx.instante
+            self._iniciada_em = ctx.instante
         if atual is not None:
             self._substituir_interrupcao(
                 atual, atual.encerrar(ctx.instante, DesfechoInterrupcao.RETOMADA)
@@ -329,7 +486,7 @@ class Operacao:
         )  # valida antes de tocar na operação
         self._ocorrencias.append(ocorrencia)
         if responsavel_id is not None:
-            self.responsavel_id = responsavel_id
+            self._responsavel_id = responsavel_id
         self.registrar_evento(TipoEvento.OCORRENCIA, ocorrencia.descricao, ctx, responsavel_id)
         return ocorrencia
 
@@ -348,7 +505,7 @@ class Operacao:
         return ocorrencia
 
     # --- interrupção -------------------------------------------------------------------------
-    def interromper(
+    def registrar_interrupcao(
         self,
         descricao: str,
         ctx: Contexto,
@@ -383,7 +540,7 @@ class Operacao:
             recurso_id=recurso_id,
         )
         if estava_em_operacao:
-            self.mudar_estado(E.AGUARDANDO_RECURSO, ctx, responsavel_id)
+            self._mudar_estado(E.AGUARDANDO_RECURSO, ctx, responsavel_id)
             self._interrupcoes.append(
                 Interrupcao(
                     ocorrencia_id=ocorrencia.id,
@@ -415,8 +572,8 @@ class Operacao:
     ) -> Ocorrencia:
         """Cancela e vai a ``AGUARDANDO_LIBERACAO``. Quem chama libera TODOS os recursos."""
         motivo = self.verificar_pode_cancelar(motivo)
-        self.cancelada = True
-        self.motivo_cancelamento = motivo
+        self._cancelada = True
+        self._motivo_cancelamento = motivo
         ocorrencia = self.registrar_ocorrencia(
             TipoOcorrencia.CANCELAMENTO, motivo, ctx, responsavel_id
         )
@@ -425,15 +582,15 @@ class Operacao:
             self._substituir_interrupcao(
                 atual, atual.encerrar(ctx.instante, DesfechoInterrupcao.CANCELAMENTO)
             )
-        self.mudar_estado(E.AGUARDANDO_LIBERACAO, ctx, responsavel_id)
+        self._mudar_estado(E.AGUARDANDO_LIBERACAO, ctx, responsavel_id)
         return ocorrencia
 
     def registrar_finalizacao(self, ctx: Contexto, responsavel_id: UUID | None = None) -> None:
         """Conclui a operação em andamento. Quem chama libera todos os recursos."""
         if self.estado is not E.EM_OPERACAO:
             raise ErroDeDominio("Somente uma operação em andamento pode ser finalizada.")
-        self.mudar_estado(E.AGUARDANDO_LIBERACAO, ctx, responsavel_id)
-        self.finalizada_em = ctx.instante
+        self._mudar_estado(E.AGUARDANDO_LIBERACAO, ctx, responsavel_id)
+        self._finalizada_em = ctx.instante
         self.registrar_evento(
             TipoEvento.OPERACAO_FINALIZADA,
             "Operação concluída; aguardando liberação do caminhão.",
@@ -444,7 +601,7 @@ class Operacao:
     def registrar_liberacao(self, ctx: Contexto, responsavel_id: UUID | None = None) -> None:
         if self.estado is not E.AGUARDANDO_LIBERACAO:
             raise ErroDeDominio("Caminhão não está aguardando liberação.")
-        self.mudar_estado(E.FINALIZADO, ctx, responsavel_id)
+        self._mudar_estado(E.FINALIZADO, ctx, responsavel_id)
 
 
 def verificar_sem_operacao_ativa(caminhao: Caminhao, operacoes: Iterable[Operacao]) -> None:
@@ -473,8 +630,6 @@ class FabricaOperacao:
         exige_inspecao: bool = False,
         responsavel_id: UUID | None = None,
     ) -> Operacao:
-        if not isinstance(tipo, TipoOperacao):
-            raise ErroDeValidacao("Tipo de operação inválido.")
         operacao = Operacao(
             id=ctx.novo_id(),
             caminhao=caminhao,
@@ -482,7 +637,6 @@ class FabricaOperacao:
             carga=carga,
             tipo=tipo,
             chegada_em=ctx.instante,
-            estado=estado_inicial(documentacao_regular, exige_inspecao),
             documentacao_regular=documentacao_regular,
             exige_inspecao=exige_inspecao,
             responsavel_id=responsavel_id,

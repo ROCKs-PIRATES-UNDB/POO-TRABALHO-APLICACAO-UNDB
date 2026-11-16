@@ -11,6 +11,7 @@ from collections.abc import Hashable
 from uuid import UUID
 
 from app.application.erros import DadosInconsistentes
+from app.domain.erros import ErroDeValidacao
 from app.domain.recursos import Area, Doca, Equipamento, Vaga
 from app.domain.tipos import EstadoRecurso
 from app.infrastructure.db.modelos import (
@@ -23,14 +24,19 @@ from app.infrastructure.db.modelos import (
 
 
 def area_para_dominio(m: AreaModelo) -> Area:
-    return Area(
-        id=m.id,
-        nome=m.nome,
-        refrigerada=m.refrigerada,
-        autorizada_carga_perigosa=m.autorizada_carga_perigosa,
-        interditada=m.interditada,
-        motivo_interdicao=m.motivo_interdicao,
-    )
+    try:
+        return Area.reconstituir(
+            id=m.id,
+            nome=m.nome,
+            refrigerada=m.refrigerada,
+            autorizada_carga_perigosa=m.autorizada_carga_perigosa,
+            interditada=m.interditada,
+            motivo_interdicao=m.motivo_interdicao,
+        )
+    except ErroDeValidacao as erro:
+        raise DadosInconsistentes(
+            f"A área {m.nome} gravada com dados incoerentes: {erro}"
+        ) from erro
 
 
 def area_para_modelo(a: Area) -> AreaModelo:
@@ -79,14 +85,16 @@ def vaga_para_dominio(m: VagaModelo, area: Area, alocacao: AlocacaoModelo | None
     estado, operacao_id = estado_reconstruido(
         m.em_manutencao, alocacao, EstadoRecurso.LIVRE, f"A vaga {m.codigo}"
     )
-    return Vaga(id=m.id, codigo=m.codigo, area=area, estado=estado, operacao_id=operacao_id)
+    return Vaga.reconstituir(
+        id=m.id, codigo=m.codigo, area=area, estado=estado, operacao_id=operacao_id
+    )
 
 
 def doca_para_dominio(m: DocaModelo, area: Area, alocacao: AlocacaoModelo | None) -> Doca:
     estado, operacao_id = estado_reconstruido(
         m.em_manutencao, alocacao, EstadoRecurso.LIVRE, f"A doca {m.codigo}"
     )
-    return Doca(
+    return Doca.reconstituir(
         id=m.id, codigo=m.codigo, area=area, tipo=m.tipo, estado=estado, operacao_id=operacao_id
     )
 
@@ -95,7 +103,7 @@ def equipamento_para_dominio(m: EquipamentoModelo, alocacao: AlocacaoModelo | No
     estado, operacao_id = estado_reconstruido(
         m.em_manutencao, alocacao, EstadoRecurso.DISPONIVEL, f"O equipamento {m.nome}"
     )
-    return Equipamento(
+    return Equipamento.reconstituir(
         id=m.id,
         nome=m.nome,
         tipos_compativeis=frozenset(m.tipos_compativeis),

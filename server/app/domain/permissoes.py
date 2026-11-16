@@ -16,19 +16,26 @@ A regra de início (operador habilitado, RF03) continua no alocador, por ser reg
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
+from datetime import datetime
 from types import MappingProxyType
-from typing import Any
 from uuid import UUID
 
+from app.domain.alocacao import ResultadoInicio, SelecaoDeRecursos
 from app.domain.cadastro import Funcionario
 from app.domain.contexto import Contexto
 from app.domain.erros import ErroDePermissao
+from app.domain.fila import ItemFila
 from app.domain.operacao import Operacao
-from app.domain.recursos import Area
+from app.domain.recursos import Area, Vaga
 from app.domain.registros import Ocorrencia
-from app.domain.servico import ServicoDominioTerminal
-from app.domain.tipos import FuncaoFuncionario, TipoRecurso
+from app.domain.servico import RecursoAfetado, ServicoDominioTerminal
+from app.domain.tipos import (
+    FuncaoFuncionario,
+    ImpactoOcorrencia,
+    SeveridadeOcorrencia,
+    TipoRecurso,
+)
 
 SUPERVISAO = frozenset({FuncaoFuncionario.SUPERVISOR, FuncaoFuncionario.ADMINISTRADOR})
 
@@ -67,13 +74,26 @@ POLITICA_VIGENTE = PoliticaDeFuncoes(
 
 
 class ServicoComControleDeFuncao:
+    """Mesma interface pública do ``ServicoDominioTerminal``, com um método explícito por ação.
+
+    Cada ação que tem um responsável pergunta à política, ANTES de qualquer outra validação, se
+    a função dele está autorizada; o nome da ação é o do método. Hoje só três ações têm linha na
+    política (``POLITICA_VIGENTE``); as demais são livres (D4 aberta), mas já passam pela
+    pergunta: quando a D4 for decidida, acrescentar uma linha à política basta, sem mexer aqui.
+    Consultas (``previa_alocacao``, ``ordenar_fila``) não têm responsável e delegam direto.
+
+    Não há ``__getattr__``: um método novo no serviço NÃO fica acessível pelo proxy até ser
+    declarado aqui (o teste de interface acusa a diferença), então nenhuma ação passa por ele sem
+    a pergunta à política.
+    """
+
     def __init__(
         self, servico: ServicoDominioTerminal, politica: PoliticaDeFuncoes = POLITICA_VIGENTE
     ) -> None:
         self._servico = servico
         self._politica = politica
 
-    # Ações com função exigida: a verificação vem ANTES de qualquer outra validação.
+    # --- ações com função exigida na política vigente ---------------------------------------
     def resolver_ocorrencia(
         self, operacao: Operacao, ocorrencia_id: UUID, responsavel: Funcionario, ctx: Contexto
     ) -> Ocorrencia:
@@ -96,8 +116,62 @@ class ServicoComControleDeFuncao:
         self._politica.verificar(ALTERAR_INTERDICAO, responsavel)
         return self._servico.alterar_interdicao(area_id, interditada, responsavel, motivo)
 
-    def __getattr__(self, nome: str) -> Any:  # noqa: ANN401
-        """Demais ações e consultas: delegadas sem alteração (livres na política vigente)."""
-        if nome.startswith("_"):
-            raise AttributeError(nome)
-        return getattr(self._servico, nome)
+    # --- ações livres hoje (D4): a pergunta existe, a política ainda não tem linha -----------
+    def autorizar_entrada(
+        self, operacao: Operacao, vaga_id: UUID, responsavel: Funcionario, ctx: Contexto
+    ) -> Vaga:
+        self._politica.verificar("autorizar_entrada", responsavel)
+        return self._servico.autorizar_entrada(operacao, vaga_id, responsavel, ctx)
+
+    def iniciar_operacao(
+        self, operacao: Operacao, operador: Funcionario, ctx: Contexto
+    ) -> ResultadoInicio:
+        self._politica.verificar("iniciar_operacao", operador)
+        return self._servico.iniciar_operacao(operacao, operador, ctx)
+
+    def interromper(
+        self,
+        operacao: Operacao,
+        descricao: str,
+        responsavel: Funcionario,
+        ctx: Contexto,
+        *,
+        equipamento_quebrado: bool = False,
+        severidade: SeveridadeOcorrencia | None = None,
+        impacto: ImpactoOcorrencia | None = None,
+        recurso: RecursoAfetado | None = None,
+    ) -> Ocorrencia:
+        self._politica.verificar("interromper", responsavel)
+        return self._servico.interromper(
+            operacao,
+            descricao,
+            responsavel,
+            ctx,
+            equipamento_quebrado=equipamento_quebrado,
+            severidade=severidade,
+            impacto=impacto,
+            recurso=recurso,
+        )
+
+    def cancelar(
+        self, operacao: Operacao, motivo: str, responsavel: Funcionario, ctx: Contexto
+    ) -> Ocorrencia:
+        self._politica.verificar("cancelar", responsavel)
+        return self._servico.cancelar(operacao, motivo, responsavel, ctx)
+
+    def finalizar_operacao(
+        self, operacao: Operacao, responsavel: Funcionario, ctx: Contexto
+    ) -> None:
+        self._politica.verificar("finalizar_operacao", responsavel)
+        self._servico.finalizar_operacao(operacao, responsavel, ctx)
+
+    def liberar_caminhao(self, operacao: Operacao, responsavel: Funcionario, ctx: Contexto) -> None:
+        self._politica.verificar("liberar_caminhao", responsavel)
+        self._servico.liberar_caminhao(operacao, responsavel, ctx)
+
+    # --- consultas: sem responsável, sem verificação -----------------------------------------
+    def previa_alocacao(self, operacao: Operacao) -> SelecaoDeRecursos:
+        return self._servico.previa_alocacao(operacao)
+
+    def ordenar_fila(self, operacoes: Iterable[Operacao], agora: datetime) -> list[ItemFila]:
+        return self._servico.ordenar_fila(operacoes, agora)

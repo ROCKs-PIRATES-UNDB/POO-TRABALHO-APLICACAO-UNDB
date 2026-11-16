@@ -8,7 +8,7 @@ from app.domain.erros import TransicaoInvalida
 from app.domain.fluxo import ESTADOS_NA_FILA, RECURSOS_POR_ESTADO, TRANSICOES, estado_inicial
 from app.domain.tipos import AcaoOperacao as A
 from app.domain.tipos import EstadoCaminhao as E
-from tests.unit.domain.fabrica import T0
+from tests.unit.domain.fabrica import T0, corromper
 
 DESTINOS = {
     E.AGUARDANDO_DOCUMENTACAO: {
@@ -55,7 +55,7 @@ def test_destinos_permitidos_de_cada_estado(origem):
 def test_transicao_aceita_so_o_que_a_tabela_permite(t, origem, destino):
     """Todas as 64 combinações: permitida na tabela <=> a operação aceita a mudança."""
     operacao = t.chegar()
-    operacao.estado = origem  # força a etapa só para exercitar a regra de transição
+    corromper(operacao, estado=origem)  # força a etapa só para exercitar a regra de transição
     permitido = destino in DESTINOS[origem]
     assert TRANSICOES[origem].permite(destino) is permitido
     if permitido:
@@ -109,10 +109,10 @@ def test_recursos_exigidos_por_etapa():
         assert RECURSOS_POR_ESTADO[estado] == (False, False, False)
 
 
-def test_mudar_estado_grava_evento_com_anterior_e_novo(t):
+def test_mudanca_de_estado_grava_evento_com_anterior_e_novo(t):
     operacao = t.chegar()
     ctx = t.ctx(5)
-    operacao.mudar_estado(E.NO_PATIO, ctx, t.recepcao.id)
+    operacao.registrar_entrada_no_patio(ctx, t.recepcao.id)
     evento = operacao.historico[-1]
     assert (evento.estado_anterior, evento.estado_novo) == (E.AGUARDANDO_ENTRADA, E.NO_PATIO)
     assert evento.ocorrido_em == ctx.instante and evento.responsavel_id == t.recepcao.id

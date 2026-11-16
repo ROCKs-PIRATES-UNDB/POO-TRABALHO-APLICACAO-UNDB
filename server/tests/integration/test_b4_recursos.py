@@ -21,6 +21,7 @@ from app.domain.recursos import Area, Doca, Equipamento, Recursos, Vaga
 from app.domain.tipos import EstadoRecurso as R
 from app.domain.tipos import TipoOperacao
 from tests.integration.apoio_b4 import T0, consultar
+from tests.unit.domain.fabrica import corromper
 
 INSTANTE = T0 + timedelta(hours=2)
 _XMIN_DAS_LINHAS = (
@@ -126,7 +127,14 @@ class TestReconstrucao:
         with fabrica() as uow:
             r = uow.recursos.carregar()
         area = next(x for x in r.areas if x.nome == "Câmara fria")
-        assert area == Area(area.id, "Câmara fria", True, True, True, "Vazamento")
+        assert area == Area.reconstituir(
+            id=area.id,
+            nome="Câmara fria",
+            refrigerada=True,
+            autorizada_carga_perigosa=True,
+            interditada=True,
+            motivo_interdicao="Vazamento",
+        )
         assert sorted(d.tipo is None for d in r.docas) == [False, True]
         (equip,) = r.equipamentos
         assert equip.tipos_compativeis == frozenset({TipoOperacao.DESCARGA})
@@ -251,7 +259,8 @@ class TestGravacao:
         with fabrica() as uow:
             r = uow.recursos.carregar()
             doca = r.obter_doca(d.id)
-            doca.operacao_id = nova.id  # continua OCUPADO, mas por outra operação
+            doca.liberar()
+            doca.ocupar(nova.id)  # continua OCUPADO, mas por outra operação
             uow.recursos.salvar(r, INSTANTE)
             uow.commit()
         linhas = consultar(
@@ -305,7 +314,8 @@ class TestGravacao:
             Doca(uuid4(), "ND-1", area, tipo=TipoOperacao.CARGA),
         )
         equip = Equipamento(uuid4(), "Ponte rolante", frozenset({TipoOperacao.CARGA}))
-        em_manut = Vaga(uuid4(), "N-2", area, estado=R.EM_MANUTENCAO)
+        em_manut = Vaga(uuid4(), "N-2", area)
+        em_manut.alterar_manutencao(True)
         with fabrica() as uow:
             r = uow.recursos.carregar()
             r.areas.append(area)
@@ -415,7 +425,7 @@ class TestUsoIncorreto:
         sessao.commit()
         with fabrica() as uow:
             r = uow.recursos.carregar()
-            r.vagas[0].estado = R.OCUPADO
+            corromper(r.vagas[0], estado=R.OCUPADO)
             with pytest.raises(ErroDeUso):
                 uow.recursos.salvar(r, INSTANTE)
 

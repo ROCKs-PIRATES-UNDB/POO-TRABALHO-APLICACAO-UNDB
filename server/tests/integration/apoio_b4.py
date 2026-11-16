@@ -36,9 +36,18 @@ def livres(recursos: Recursos) -> Recursos:
     """Cópia dos recursos com tudo livre (ponto de partida para gravar a ocupação depois)."""
     copia = copy.deepcopy(recursos)
     for recurso in (*copia.vagas, *copia.docas, *copia.equipamentos):
-        recurso.estado = recurso.ESTADO_LIVRE
-        recurso.operacao_id = None
+        recurso.liberar()
+        if recurso.estado is EstadoRecurso.EM_MANUTENCAO:
+            recurso.alterar_manutencao(False)
     return copia
+
+
+def _copiar_ocupacao(origem, destino) -> None:
+    """Leva ao ``destino`` (livre) a ocupação ou a manutenção de ``origem``, pelo domínio."""
+    if origem.estado is EstadoRecurso.OCUPADO:
+        destino.ocupar(origem.operacao_id)
+    elif origem.estado is EstadoRecurso.EM_MANUTENCAO:
+        destino.alterar_manutencao(True)
 
 
 def visao(recursos: Recursos) -> dict[str, dict[Any, Any]]:
@@ -88,13 +97,13 @@ def gravar_terminal(
             uow.operacoes.adicionar(op)
         for v in t.recursos.vagas:
             alvo = recursos.obter_vaga(v.id)
-            alvo.estado, alvo.operacao_id = v.estado, v.operacao_id
+            _copiar_ocupacao(v, alvo)
         for d in t.recursos.docas:
             alvo_d = recursos.obter_doca(d.id)
-            alvo_d.estado, alvo_d.operacao_id = d.estado, d.operacao_id
+            _copiar_ocupacao(d, alvo_d)
         for e in t.recursos.equipamentos:
             alvo_e = recursos.obter_equipamento(e.id)
-            alvo_e.estado, alvo_e.operacao_id = e.estado, e.operacao_id
+            _copiar_ocupacao(e, alvo_e)
         uow.recursos.salvar(recursos, instante)
         uow.commit()
 

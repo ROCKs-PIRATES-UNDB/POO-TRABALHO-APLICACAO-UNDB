@@ -13,7 +13,7 @@ from app.domain.tipos import CaracteristicaCarga as C
 from app.domain.tipos import DesfechoInterrupcao, TipoOperacao, TipoRecurso
 from app.domain.tipos import EstadoCaminhao as E
 from app.domain.tipos import EstadoRecurso as R
-from tests.unit.domain.fabrica import T0, montar_terminal, uid
+from tests.unit.domain.fabrica import T0, corromper, montar_terminal, uid
 
 
 def _codigos(t):
@@ -60,21 +60,20 @@ class TestVerificador:
         assert "EQUIPAMENTO_DUPLICADO" in _codigos(t)
 
     def test_detecta_ocupado_sem_operacao_e_operacao_inexistente(self, t):
-        t.vaga_comum.estado = R.OCUPADO
-        t.doca_comum.estado = R.OCUPADO
-        t.doca_comum.operacao_id = uid(4242)
+        corromper(t.vaga_comum, estado=R.OCUPADO)
+        corromper(t.doca_comum, estado=R.OCUPADO, operacao_id=uid(4242))
         assert {
             "RECURSO_OCUPADO_SEM_OPERACAO",
             "RECURSO_OCUPADO_POR_OPERACAO_INEXISTENTE",
         } <= _codigos(t)
 
     def test_detecta_livre_apontando_para_operacao(self, t):
-        t.vaga_comum.operacao_id = uid(1)
+        corromper(t.vaga_comum, operacao_id=uid(1))
         assert "RECURSO_NAO_OCUPADO_COM_OPERACAO" in _codigos(t)
 
     def test_detecta_area_inadequada_depois_de_interdicao_forcada(self, t):
         t.levar_a(t.chegar(), E.NO_PATIO)
-        t.area_comum.interditada = True
+        corromper(t.area_comum, interditada=True)
         assert "AREA_INADEQUADA" in _codigos(t)
 
     def test_detecta_equipamento_incompativel(self, t):
@@ -90,13 +89,12 @@ class TestVerificador:
     def test_detecta_interrupcao_aberta_fora_de_espera(self, t):
         operacao = t.levar_a(t.chegar(), E.EM_OPERACAO)
         t.servico.interromper(operacao, "Chuva", t.operador, t.ctx(20))
-        operacao.estado = E.NO_PATIO
+        corromper(operacao, estado=E.NO_PATIO)
         assert "INTERRUPCAO_ABERTA_FORA_DE_ESPERA" in _codigos(t)
 
     def test_detecta_inicio_ausente_e_cancelamento_sem_motivo(self, t):
         operacao = t.levar_a(t.chegar(), E.EM_OPERACAO)
-        operacao.iniciada_em = None
-        operacao.cancelada = True
+        corromper(operacao, iniciada_em=None, cancelada=True)
         assert {"INICIO_AUSENTE", "CANCELAMENTO_SEM_MOTIVO"} <= _codigos(t)
 
 
@@ -185,9 +183,9 @@ def _aplicar(t, rng, passo):
             rng.choice(t.recursos.areas).id, rng.random() < 0.3, t.supervisor, "teste"
         )
     elif acao == "documentacao":
-        s.validar_documentacao(op, rng.random() < 0.85, t.recepcao, ctx)
+        t.triagem.validar_documentacao(op, rng.random() < 0.85, t.recepcao, ctx)
     elif acao == "inspecao":
-        s.registrar_inspecao(op, "resultado", rng.random() < 0.85, t.inspetor, ctx)
+        t.triagem.registrar_inspecao(op, "resultado", rng.random() < 0.85, t.inspetor, ctx)
     elif acao == "entrada":
         previa = s.previa_alocacao(op).vaga
         vaga = (

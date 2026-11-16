@@ -19,6 +19,10 @@ não entra na ``mensagem`` e não deve ser enviado ao usuário.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+from app.domain.invariantes import Violacao
+
 
 class ErroDePersistencia(Exception):
     codigo = "ERRO_DE_PERSISTENCIA"
@@ -116,3 +120,21 @@ class ErroDeUso(RuntimeError):
 
 class UnidadeDeTrabalhoEncerrada(ErroDeUso):
     """A unidade de trabalho já foi confirmada, desfeita ou fechada, ou nunca foi aberta."""
+
+
+class ErroDeInvariante(RuntimeError):
+    """O domínio terminou uma ação deixando operação e recursos em desacordo (ver
+    ``app.domain.invariantes``). A transação foi desfeita e nada foi gravado.
+
+    É defeito de programação (um caminho que não passou pela porta única do domínio, ou uma regra
+    que deixou de proteger), não erro do usuário: a API deve responder erro interno e registrar
+    ``violacoes`` no log. Por isso não é um ``ErroDeDominio`` nem um ``ErroDePersistencia``.
+    """
+
+    codigo = "INVARIANTE_VIOLADA"
+
+    def __init__(self, violacoes: Sequence[Violacao]) -> None:
+        self.violacoes = tuple(violacoes)
+        resumo = "; ".join(f"{v.codigo}: {v.mensagem}" for v in self.violacoes[:5])
+        extra = f" (+{len(self.violacoes) - 5})" if len(self.violacoes) > 5 else ""
+        super().__init__(f"Invariantes violadas, transação desfeita: {resumo}{extra}")

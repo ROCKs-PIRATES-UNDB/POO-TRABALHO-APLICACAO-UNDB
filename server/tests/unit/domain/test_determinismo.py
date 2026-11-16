@@ -35,7 +35,7 @@ def test_contexto_com_fusos_diferentes_da_o_mesmo_instante(t):
     brasilia = timezone(timedelta(hours=-3))
     ctx = Contexto(datetime(2026, 1, 5, 5, 0, tzinfo=brasilia), novo_id=t.ctx().novo_id)
     modelo = t.chegar()
-    operacao = t.servico.criar_operacao(
+    operacao = t.triagem.criar_operacao(
         modelo.caminhao,
         modelo.motorista,
         modelo.carga,
