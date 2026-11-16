@@ -19,10 +19,12 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.infrastructure.db import modelos  # noqa: F401
 from app.infrastructure.db.base import Base
 from app.infrastructure.db.engine import criar_engine
 from app.infrastructure.db.migracoes import atualizar
+from app.infrastructure.db.uow import criar_fabrica_de_uow
 from tests.integration.cenario import Cenario
 
 URL_ADMIN = os.environ.get("TEST_DATABASE_URL")
@@ -94,3 +96,9 @@ def sessao(engine: Engine) -> Iterator[Session]:
 def c(sessao: Session) -> Cenario:
     """Atalho para montar dados de teste na sessão."""
     return Cenario(sessao)
+
+
+@pytest.fixture
+def fabrica(engine: Engine) -> FabricaDeUnidadeDeTrabalho:
+    """Fábrica de unidades de trabalho (B4) sobre o banco migrado: commits e rollbacks reais."""
+    return criar_fabrica_de_uow(engine)

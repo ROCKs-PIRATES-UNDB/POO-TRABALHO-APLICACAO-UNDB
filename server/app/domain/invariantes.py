@@ -166,6 +166,11 @@ def verificar_invariantes(operacoes: Iterable[Operacao], recursos: Recursos) -> 
     violacoes: list[Violacao] = []
     for op in operacoes:
         violacoes.extend(_violacoes_da_operacao(op, recursos))
-    for recurso in (*recursos.vagas, *recursos.docas, *recursos.equipamentos):
+    todos: list[Vaga | Doca | Equipamento] = [
+        *recursos.vagas,
+        *recursos.docas,
+        *recursos.equipamentos,
+    ]
+    for recurso in todos:
         violacoes.extend(_violacoes_do_recurso(recurso, por_id))
     return violacoes

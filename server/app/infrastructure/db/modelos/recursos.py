@@ -10,6 +10,7 @@ condição própria do recurso; o banco impede que ela coexista com uma alocaç�
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import Boolean, CheckConstraint, ForeignKey, text
@@ -18,6 +19,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.domain.tipos import TipoOperacao
 from app.infrastructure.db.base import Base, enum_pg, pk_uuid
+
+if TYPE_CHECKING:
+    from app.infrastructure.db.modelos.operacao import AlocacaoModelo
 
 _ABERTA = "and_({alvo}.{coluna} == {recurso}.id, AlocacaoModelo.liberada_em.is_(None))"
 
@@ -51,7 +55,7 @@ class VagaModelo(Base):
     em_manutencao: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
     area: Mapped[AreaModelo] = relationship()
-    alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(  # noqa: F821
+    alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(
         "AlocacaoModelo",
         primaryjoin=_ABERTA.format(alvo="AlocacaoModelo", coluna="vaga_id", recurso="VagaModelo"),
         viewonly=True,
@@ -70,7 +74,7 @@ class DocaModelo(Base):
     em_manutencao: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
     area: Mapped[AreaModelo] = relationship()
-    alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(  # noqa: F821
+    alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(
         "AlocacaoModelo",
         primaryjoin=_ABERTA.format(alvo="AlocacaoModelo", coluna="doca_id", recurso="DocaModelo"),
         viewonly=True,
@@ -92,7 +96,7 @@ class EquipamentoModelo(Base):
     aceita_carga_fragil: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     em_manutencao: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
-    alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(  # noqa: F821
+    alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(
         "AlocacaoModelo",
         primaryjoin=_ABERTA.format(
             alvo="AlocacaoModelo", coluna="equipamento_id", recurso="EquipamentoModelo"

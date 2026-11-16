@@ -12,6 +12,7 @@ Estados: vaga e doca usam ``LIVRE``; equipamento usa ``DISPONIVEL``; todos usam 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -136,13 +137,13 @@ class Recursos:
         return self._achar(self.equipamentos, id_, "Equipamento não encontrado.")
 
     def existe(self, tipo: TipoRecurso, id_: UUID) -> bool:
-        colecao = {
+        colecoes: dict[TipoRecurso, Sequence[Area | Vaga | Doca | Equipamento]] = {
             TipoRecurso.AREA: self.areas,
             TipoRecurso.VAGA: self.vagas,
             TipoRecurso.DOCA: self.docas,
             TipoRecurso.EQUIPAMENTO: self.equipamentos,
-        }[tipo]
-        return any(item.id == id_ for item in colecao)
+        }
+        return any(item.id == id_ for item in colecoes[tipo])
 
     # --- o que a operação ocupa ------------------------------------------------------------
     def vaga_da(self, operacao_id: UUID) -> Vaga | None:
@@ -214,9 +215,9 @@ class Recursos:
         self, area_id: UUID, interditada: bool, motivo: str | None = None
     ) -> Area:
         area = self.obter_area(area_id)
+        com_area: list[Vaga | Doca] = [*self.vagas, *self.docas]
         if interditada and any(
-            r.area.id == area.id and r.estado is EstadoRecurso.OCUPADO
-            for r in (*self.vagas, *self.docas)
+            r.area.id == area.id and r.estado is EstadoRecurso.OCUPADO for r in com_area
         ):
             raise ErroDeDominio("Libere os recursos ocupados antes de interditar a área.")
         area.interditada = interditada

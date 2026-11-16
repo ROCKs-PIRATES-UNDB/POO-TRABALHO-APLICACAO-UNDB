@@ -1,0 +1,360 @@
+"""Operações: leitura completa do agregado e gravação por diferença, com controle de versão.
+
+O que é uma operação aqui
+-------------------------
+A linha ``operacao`` mais o que fica preso a ela: histórico, inspeções, ocorrências e
+interrupções. ``obter`` lê tudo e guarda uma fotografia; ``salvar`` compara o objeto de domínio
+(já alterado) com a fotografia e grava só a diferença:
+
+- eventos e inspeções novos são **inseridos**; os já gravados nunca mudam nem somem
+  (``HistoricoImutavel`` se o objeto vier sem um deles ou com um deles alterado);
+- ocorrência nova é inserida; ocorrência existente só pode mudar a **resolução**;
+- interrupção nova é inserida; interrupção aberta pode ser **encerrada** (uma vez).
+
+A alocação de recursos não passa por aqui: é do ``RepositorioDeRecursos`` (a operação não guarda
+quem a ocupa). Em um caso de uso que grava os dois, grave a operação primeiro.
+
+Controle de concorrência
+------------------------
+- **Otimista (``versao``).** A versão lida fica guardada e o ``UPDATE`` é feito
+  ``WHERE versao = <lida>``. Se outra transação confirmou uma alteração nesse intervalo,
+  levanta-se ``ConflitoDeVersao`` e nada é gravado. A versão é da operação inteira: ela sobe em
+  qualquer ``salvar`` que mude algo, inclusive quando só filhos mudam (ex.: ocorrência nova), o
+  que faz duas pessoas registrando coisas diferentes na mesma operação conflitarem em vez de
+  trabalharem sobre uma leitura velha.
+- **Pessimista (``obter(..., bloquear=True)``).** ``SELECT … FOR UPDATE`` na linha da operação:
+  quem decide a partir do que leu e não quer repetir a tentativa usa este. A segunda transação
+  espera e lê o resultado da primeira. Convenção de ordem: **operação antes de recursos**; pedir o
+  bloqueio de uma operação depois de bloquear os recursos é ``ErroDeUso``.
+
+Dentro da unidade de trabalho, ``obter`` do mesmo id devolve o mesmo objeto.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.application.erros import ErroDeUso, HistoricoImutavel
+from app.domain.erros import NaoEncontrado
+from app.domain.fluxo import ESTADOS_TERMINAIS
+from app.domain.operacao import Operacao
+from app.domain.registros import EventoHistorico, Inspecao, Interrupcao, Ocorrencia
+from app.domain.tipos import EstadoCaminhao
+from app.infrastructure.db.mapeadores import operacao as mapa
+from app.infrastructure.db.modelos import (
+    EventoHistoricoModelo,
+    InspecaoModelo,
+    InterrupcaoModelo,
+    OcorrenciaModelo,
+    OperacaoModelo,
+)
+from app.infrastructure.db.repositorios._contexto import ContextoDeSessao
+
+_CARREGAR = (
+    selectinload(OperacaoModelo.caminhao),
+    selectinload(OperacaoModelo.motorista),
+    selectinload(OperacaoModelo.eventos),
+    selectinload(OperacaoModelo.inspecoes),
+    selectinload(OperacaoModelo.ocorrencias),
+    selectinload(OperacaoModelo.interrupcoes),
+)
+
+
+@dataclass
+class _Rastro:
+    """A operação de domínio, a linha que a originou e o que estava gravado quando foi lida."""
+
+    dominio: Operacao
+    modelo: OperacaoModelo
+    eventos: dict[UUID, EventoHistorico]
+    inspecoes: dict[UUID, Inspecao]
+    ocorrencias: dict[UUID, Ocorrencia]
+    interrupcoes: dict[UUID, Interrupcao]
+    ocorrencias_modelo: dict[UUID, OcorrenciaModelo]
+    interrupcoes_modelo: dict[UUID, InterrupcaoModelo]
+
+
+def _copia(o: Ocorrencia) -> Ocorrencia:
+    from dataclasses import replace
+
+    return replace(o)
+
+
+def _sem_resolucao(o: Ocorrencia) -> tuple[object, ...]:
+    """Os campos de uma ocorrência que, depois de gravada, não podem mais mudar."""
+    return (
+        o.tipo,
+        o.descricao,
+        o.criada_em,
+        o.responsavel_id,
+        o.severidade,
+        o.impacto,
+        o.recurso_tipo,
+        o.recurso_id,
+        o.operacao_id,
+    )
+
+
+@dataclass
+class _Filhos:
+    """Linhas filhas já montadas (função pura), prontas para gravar na ordem certa."""
+
+    eventos: list[EventoHistoricoModelo]
+    inspecoes: list[InspecaoModelo]
+    ocorrencias: list[OcorrenciaModelo]
+    interrupcoes: list[InterrupcaoModelo]
+
+    @classmethod
+    def de(
+        cls,
+        operacao: Operacao,
+        *,
+        eventos: Collection[EventoHistorico],
+        inspecoes: Collection[Inspecao],
+        ocorrencias: Collection[Ocorrencia],
+        interrupcoes: Collection[Interrupcao],
+    ) -> _Filhos:
+        return cls(
+            eventos=[mapa.evento_para_modelo(e, operacao.id) for e in eventos],
+            inspecoes=[mapa.inspecao_para_modelo(i, operacao.id) for i in inspecoes],
+            ocorrencias=[mapa.ocorrencia_para_modelo(o, operacao.id) for o in ocorrencias],
+            interrupcoes=[mapa.interrupcao_para_modelo(i, operacao.id) for i in interrupcoes],
+        )
+
+    def gravar(self, sessao: Session) -> None:
+        # Adicionados na ordem do domínio: o banco numera ``ordem`` na ordem de inserção.
+        sessao.add_all(self.eventos)
+        sessao.add_all(self.inspecoes)
+        sessao.add_all(self.ocorrencias)
+        sessao.flush()  # a interrupção aponta para a ocorrência (chave composta)
+        sessao.add_all(self.interrupcoes)
+        sessao.flush()
+
+
+class RepositorioDeOperacoesSql:
+    def __init__(self, contexto: ContextoDeSessao) -> None:
+        self._contexto = contexto
+        self._rastros: dict[UUID, _Rastro] = {}
+        self._bloqueadas: set[UUID] = set()
+
+    # --- leitura ---------------------------------------------------------------------------
+    def obter(self, id_: UUID, *, bloquear: bool = False) -> Operacao:
+        sessao = self._contexto.sessao
+        if bloquear and self._contexto.recursos_bloqueados:
+            raise ErroDeUso("Bloqueie a operação antes dos recursos (ordem fixa, evita deadlock).")
+        rastro = self._rastros.get(id_)
+        if rastro is not None:
+            if bloquear and id_ not in self._bloqueadas:
+                raise ErroDeUso(
+                    "A operação já foi lida sem bloqueio nesta unidade de trabalho; "
+                    "peça o bloqueio na primeira leitura."
+                )
+            return rastro.dominio
+        consulta = select(OperacaoModelo).where(OperacaoModelo.id == id_).options(*_CARREGAR)
+        if bloquear:
+            consulta = consulta.with_for_update(of=OperacaoModelo)
+        with self._contexto.operando():
+            modelo = sessao.scalars(consulta).one_or_none()
+        if modelo is None:
+            raise NaoEncontrado("Operação não encontrada.")
+        if bloquear:
+            self._bloqueadas.add(id_)
+        return self._rastrear(modelo).dominio
+
+    def buscar_ativa_do_caminhao(self, caminhao_id: UUID) -> Operacao | None:
+        consulta = (
+            select(OperacaoModelo)
+            .where(
+                OperacaoModelo.caminhao_id == caminhao_id,
+                OperacaoModelo.estado.not_in(ESTADOS_TERMINAIS),
+            )
+            .options(*_CARREGAR)
+        )
+        modelo = self._contexto.sessao.scalars(consulta).one_or_none()
+        return None if modelo is None else self._rastrear(modelo).dominio
+
+    def listar_por_estados(self, estados: Collection[EstadoCaminhao]) -> list[Operacao]:
+        if not estados:
+            return []
+        consulta = (
+            select(OperacaoModelo)
+            .where(OperacaoModelo.estado.in_(list(estados)))
+            .order_by(OperacaoModelo.chegada_em, OperacaoModelo.id)
+            .options(*_CARREGAR)
+        )
+        modelos = self._contexto.sessao.scalars(consulta).all()
+        return [self._rastrear(m).dominio for m in modelos]
+
+    def _rastrear(self, modelo: OperacaoModelo) -> _Rastro:
+        existente = self._rastros.get(modelo.id)
+        if existente is not None:
+            return existente
+        dominio = mapa.operacao_para_dominio(modelo)
+        rastro = _Rastro(
+            dominio=dominio,
+            modelo=modelo,
+            eventos={e.id: e for e in dominio.historico},
+            inspecoes={i.id: i for i in dominio.inspecoes},
+            ocorrencias={o.id: _copia(o) for o in dominio.ocorrencias},
+            interrupcoes={i.ocorrencia_id: i for i in dominio.interrupcoes},
+            ocorrencias_modelo={o.id: o for o in modelo.ocorrencias},
+            interrupcoes_modelo={i.ocorrencia_id: i for i in modelo.interrupcoes},
+        )
+        self._rastros[modelo.id] = rastro
+        return rastro
+
+    # --- gravação --------------------------------------------------------------------------
+    def adicionar(self, operacao: Operacao) -> None:
+        if operacao.id in self._rastros:
+            raise ErroDeUso("Esta operação já pertence a esta unidade de trabalho.")
+        sessao = self._contexto.sessao
+        modelo = OperacaoModelo(id=operacao.id, **mapa.campos_da_operacao(operacao))
+        filhos = _Filhos.de(
+            operacao,
+            eventos=operacao.historico,
+            inspecoes=operacao.inspecoes,
+            ocorrencias=operacao.ocorrencias,
+            interrupcoes=operacao.interrupcoes,
+        )
+        with self._contexto.operando():
+            sessao.add(modelo)
+            sessao.flush()
+            filhos.gravar(sessao)
+        # A fotografia é feita sobre o que ficou gravado, para o primeiro ``salvar`` comparar certo.
+        self._rastros[operacao.id] = _Rastro(
+            dominio=operacao,
+            modelo=modelo,
+            eventos={e.id: e for e in operacao.historico},
+            inspecoes={i.id: i for i in operacao.inspecoes},
+            ocorrencias={o.id: _copia(o) for o in operacao.ocorrencias},
+            interrupcoes={i.ocorrencia_id: i for i in operacao.interrupcoes},
+            ocorrencias_modelo={m.id: m for m in filhos.ocorrencias},
+            interrupcoes_modelo={m.ocorrencia_id: m for m in filhos.interrupcoes},
+        )
+
+    def salvar(self, operacao: Operacao) -> None:
+        rastro = self._rastros.get(operacao.id)
+        if rastro is None or rastro.dominio is not operacao:
+            raise ErroDeUso("Esta operação não foi lida nem adicionada por este repositório.")
+        sessao = self._contexto.sessao
+
+        # Tudo o que pode recusar por regra (e não por banco) acontece antes de escrever: uma
+        # recusa aqui não deixa nada gravado pela metade nem inutiliza a unidade de trabalho.
+        novos_eventos = self._novos_eventos(rastro, operacao)
+        novas_inspecoes = self._novas_inspecoes(rastro, operacao)
+        novas_ocorrencias = [o for o in operacao.ocorrencias if o.id not in rastro.ocorrencias]
+        resolvidas = self._resolvidas(rastro, operacao)
+        novas_interrupcoes = [
+            i for i in operacao.interrupcoes if i.ocorrencia_id not in rastro.interrupcoes
+        ]
+        encerradas = self._encerradas(rastro, operacao)
+        filhos = _Filhos.de(
+            operacao,
+            eventos=novos_eventos,
+            inspecoes=novas_inspecoes,
+            ocorrencias=novas_ocorrencias,
+            interrupcoes=novas_interrupcoes,
+        )
+        campos = mapa.campos_da_operacao(operacao)
+        filhos_mudaram = bool(
+            novos_eventos
+            or novas_inspecoes
+            or novas_ocorrencias
+            or resolvidas
+            or novas_interrupcoes
+            or encerradas
+        )
+
+        with self._contexto.operando():
+            modelo = rastro.modelo
+            for coluna, valor in campos.items():
+                setattr(modelo, coluna, valor)
+            if filhos_mudaram and not sessao.is_modified(modelo):
+                # Só filhos mudaram: força o UPDATE da linha para a versão subir.
+                flag_modified(modelo, "estado")
+            if sessao.is_modified(modelo):
+                sessao.flush()  # a conferência de versão acontece aqui, antes dos filhos
+            filhos.gravar(sessao)
+            for ocorrencia in resolvidas:
+                gravada = rastro.ocorrencias_modelo[ocorrencia.id]
+                gravada.estado = ocorrencia.estado
+                gravada.resolvida_em = ocorrencia.resolvida_em
+                gravada.resolvida_por = ocorrencia.resolvida_por
+            for interrupcao in encerradas:
+                gravada_i = rastro.interrupcoes_modelo[interrupcao.ocorrencia_id]
+                gravada_i.encerrada_em = interrupcao.encerrada_em
+                gravada_i.desfecho = interrupcao.desfecho
+            sessao.flush()
+
+        # Nova fotografia: o próximo ``salvar`` compara com o que acabou de ser gravado.
+        rastro.eventos = {e.id: e for e in operacao.historico}
+        rastro.inspecoes = {i.id: i for i in operacao.inspecoes}
+        rastro.ocorrencias = {o.id: _copia(o) for o in operacao.ocorrencias}
+        rastro.interrupcoes = {i.ocorrencia_id: i for i in operacao.interrupcoes}
+        rastro.ocorrencias_modelo.update({m.id: m for m in filhos.ocorrencias})
+        rastro.interrupcoes_modelo.update({m.ocorrencia_id: m for m in filhos.interrupcoes})
+
+    # --- diferenças ------------------------------------------------------------------------
+    @staticmethod
+    def _novos_eventos(rastro: _Rastro, operacao: Operacao) -> list[EventoHistorico]:
+        atuais = {e.id: e for e in operacao.historico}
+        for id_, gravado in rastro.eventos.items():
+            if atuais.get(id_) != gravado:
+                raise HistoricoImutavel(
+                    "O histórico da operação não pode ser alterado nem apagado."
+                )
+        return [e for e in operacao.historico if e.id not in rastro.eventos]
+
+    @staticmethod
+    def _novas_inspecoes(rastro: _Rastro, operacao: Operacao) -> list[Inspecao]:
+        atuais = {i.id: i for i in operacao.inspecoes}
+        for id_, gravada in rastro.inspecoes.items():
+            if atuais.get(id_) != gravada:
+                raise HistoricoImutavel(
+                    "Uma inspeção registrada não pode ser alterada nem apagada."
+                )
+        return [i for i in operacao.inspecoes if i.id not in rastro.inspecoes]
+
+    @staticmethod
+    def _resolvidas(rastro: _Rastro, operacao: Operacao) -> list[Ocorrencia]:
+        atuais = {o.id: o for o in operacao.ocorrencias}
+        resolvidas: list[Ocorrencia] = []
+        for id_, gravada in rastro.ocorrencias.items():
+            atual = atuais.get(id_)
+            if atual is None or _sem_resolucao(atual) != _sem_resolucao(gravada):
+                raise HistoricoImutavel("Uma ocorrência registrada só pode ser resolvida.")
+            if (atual.estado, atual.resolvida_em, atual.resolvida_por) != (
+                gravada.estado,
+                gravada.resolvida_em,
+                gravada.resolvida_por,
+            ):
+                resolvidas.append(atual)
+        return resolvidas
+
+    @staticmethod
+    def _encerradas(rastro: _Rastro, operacao: Operacao) -> list[Interrupcao]:
+        atuais = {i.ocorrencia_id: i for i in operacao.interrupcoes}
+        encerradas: list[Interrupcao] = []
+        for id_, gravada in rastro.interrupcoes.items():
+            atual = atuais.get(id_)
+            if atual is None:
+                raise HistoricoImutavel("O histórico de interrupções não pode ser apagado.")
+            if atual == gravada:
+                continue
+            if not gravada.aberta or atual.aberta:
+                raise HistoricoImutavel("Uma interrupção só pode ser encerrada, uma vez.")
+            mesmos_dados = (atual.interrompida_em, atual.minutos_operados, atual.doca_id) == (
+                gravada.interrompida_em,
+                gravada.minutos_operados,
+                gravada.doca_id,
+            )
+            if not mesmos_dados:
+                raise HistoricoImutavel("Uma interrupção só pode ser encerrada, uma vez.")
+            encerradas.append(atual)
+        return encerradas
