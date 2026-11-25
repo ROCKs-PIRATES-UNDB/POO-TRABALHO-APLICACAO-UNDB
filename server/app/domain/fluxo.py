@@ -40,7 +40,9 @@ TRANSICOES: dict[EstadoCaminhao, EstadoFluxo] = {
     ),
     E.AGUARDANDO_INSPECAO: EstadoFluxo(
         E.AGUARDANDO_INSPECAO,
-        frozenset({E.AGUARDANDO_DOCUMENTACAO, E.AGUARDANDO_ENTRADA, E.AGUARDANDO_LIBERACAO}),
+        # D1: inspeção reprovada NÃO volta à documentação (não é irregularidade documental): a
+        # operação permanece aqui, com a reprovação registrada, até uma reinspeção aprovada.
+        frozenset({E.AGUARDANDO_ENTRADA, E.AGUARDANDO_LIBERACAO}),
         (A.INSPECTION, A.CANCEL),
     ),
     E.AGUARDANDO_ENTRADA: EstadoFluxo(
@@ -96,6 +98,19 @@ RECURSOS_POR_ESTADO: dict[EstadoCaminhao, tuple[bool, bool, bool]] = {
     E.AGUARDANDO_LIBERACAO: (False, False, False),
     E.FINALIZADO: (False, False, False),
 }
+
+
+def estado_apos_documentacao_regular(
+    exige_inspecao: bool, inspecao_aprovada: bool
+) -> EstadoCaminhao:
+    """Para onde vai uma operação cuja documentação acabou de ser validada como regular (D1).
+
+    Se a inspeção é obrigatória e ainda não há uma aprovada, a próxima etapa é a inspeção; a
+    entrada só é liberada com a inspeção aprovada.
+    """
+    if exige_inspecao and not inspecao_aprovada:
+        return E.AGUARDANDO_INSPECAO
+    return E.AGUARDANDO_ENTRADA
 
 
 def estado_inicial(documentacao_regular: bool, exige_inspecao: bool) -> EstadoCaminhao:

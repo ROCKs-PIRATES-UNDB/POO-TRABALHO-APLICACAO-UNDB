@@ -90,8 +90,12 @@ def gravar_terminal(
         recursos.docas.extend(base.docas)
         recursos.equipamentos.extend(base.equipamentos)
         uow.recursos.salvar(recursos, instante)
+        transportadoras: set[Any] = set()
         for op in operacoes:
-            uow.transportadoras.adicionar(op.caminhao.transportadora)
+            for transp in (op.caminhao.transportadora, op.transportadora):
+                if transp.id not in transportadoras:
+                    transportadoras.add(transp.id)
+                    uow.transportadoras.adicionar(transp)
             uow.motoristas.adicionar(op.motorista)
             uow.caminhoes.adicionar(op.caminhao)
             uow.operacoes.adicionar(op)

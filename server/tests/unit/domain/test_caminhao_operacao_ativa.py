@@ -15,7 +15,7 @@ from tests.unit.domain.fabrica import corromper, uid
 def test_o_mesmo_caminhao_pode_ter_motoristas_diferentes_em_viagens_diferentes(t):
     """D7.1: o cadastro do caminhão é reaproveitado; o motorista muda de uma operação para outra."""
     primeira = t.levar_a(t.chegar(placa="ABC1D23"), E.FINALIZADO)
-    outro_motorista = Motorista(uid(500), "Outro Motorista", "DOC-OUTRO")
+    outro_motorista = Motorista(uid(500), "Outro Motorista", "DOCOUTRO")
     segunda = t.triagem.criar_operacao(
         primeira.caminhao,
         outro_motorista,
@@ -26,7 +26,7 @@ def test_o_mesmo_caminhao_pode_ter_motoristas_diferentes_em_viagens_diferentes(t
         documentacao_regular=True,
     )
     assert segunda.caminhao is primeira.caminhao
-    assert segunda.motorista.documento == "DOC-OUTRO"
+    assert segunda.motorista.documento == "DOCOUTRO"
     assert primeira.motorista.documento != segunda.motorista.documento
 
 

@@ -59,6 +59,7 @@ from app.infrastructure.db.repositorios._contexto import ContextoDeSessao
 _CARREGAR = (
     selectinload(OperacaoModelo.caminhao),
     selectinload(OperacaoModelo.motorista),
+    selectinload(OperacaoModelo.transportadora),
     selectinload(OperacaoModelo.eventos),
     selectinload(OperacaoModelo.inspecoes),
     selectinload(OperacaoModelo.ocorrencias),

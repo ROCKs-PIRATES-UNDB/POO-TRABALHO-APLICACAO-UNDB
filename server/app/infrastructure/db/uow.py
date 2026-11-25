@@ -27,6 +27,7 @@ from app.infrastructure.db.engine import criar_fabrica_de_sessoes
 from app.infrastructure.db.repositorios._contexto import ContextoDeSessao
 from app.infrastructure.db.repositorios.cadastro import (
     RepositorioDeCaminhoesSql,
+    RepositorioDeCredenciaisSql,
     RepositorioDeFuncionariosSql,
     RepositorioDeMotoristasSql,
     RepositorioDeTransportadorasSql,
@@ -63,6 +64,7 @@ class UnidadeDeTrabalhoSqlAlchemy:
         self.motoristas = RepositorioDeMotoristasSql(self._contexto)
         self.caminhoes = RepositorioDeCaminhoesSql(self._contexto)
         self.funcionarios = RepositorioDeFuncionariosSql(self._contexto)
+        self.credenciais = RepositorioDeCredenciaisSql(self._contexto)
         self.recursos = RepositorioDeRecursosSql(self._contexto)
         self.operacoes = RepositorioDeOperacoesSql(self._contexto)
         self.politica_fila = RepositorioDePoliticaFilaSql(self._contexto)

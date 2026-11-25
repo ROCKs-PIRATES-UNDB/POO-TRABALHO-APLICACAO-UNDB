@@ -6,10 +6,11 @@ from functools import lru_cache
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ORIGENS_PADRAO = ["http://localhost:3000", "http://127.0.0.1:3000"]
+MINIMO_DA_CHAVE = 32
 
 
 class Settings(BaseSettings):
@@ -24,6 +25,14 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = list(ORIGENS_PADRAO)
     # Sem padrão de propósito: usuário e senha pertencem ao ambiente de quem executa.
     database_url: str | None = None
+    # Autenticação (D5-R). Sem padrão de propósito: a chave que assina os tokens é segredo do
+    # ambiente (gere com ``python -c "import secrets; print(secrets.token_urlsafe(48))"``). Sem
+    # ela, o login e as rotas protegidas respondem 503: a API nunca sobe "aberta" por falta de
+    # configuração.
+    auth_secret_key: SecretStr | None = None
+    auth_token_ttl_minutes: int = Field(default=480, ge=5, le=1440)
+    auth_max_failures: int = Field(default=5, ge=3, le=20)
+    auth_lockout_minutes: int = Field(default=15, ge=1, le=1440)
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -44,6 +53,19 @@ class Settings(BaseSettings):
     def _separar_origens(cls, valor: object) -> object:
         if isinstance(valor, str):
             return [parte.strip() for parte in valor.split(",") if parte.strip()]
+        return valor
+
+    @field_validator("auth_secret_key", mode="before")
+    @classmethod
+    def _chave_forte(cls, valor: object) -> object:
+        if valor is None or valor == "":
+            return None
+        texto = valor.get_secret_value() if isinstance(valor, SecretStr) else valor
+        if not isinstance(texto, str) or len(texto.strip()) < MINIMO_DA_CHAVE:
+            raise ValueError(
+                f"AUTH_SECRET_KEY deve ter ao menos {MINIMO_DA_CHAVE} caracteres "
+                "(use um valor aleatório longo)"
+            )
         return valor
 
     @field_validator("database_url", mode="before")

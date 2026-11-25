@@ -73,6 +73,13 @@ class Terminal:
     operacoes: list[Operacao] = field(default_factory=list)
     _novo_id: Callable[[], UUID] = field(default_factory=_gerador)
     _placas: itertools.count = field(default_factory=lambda: itertools.count(1))
+    _transportadoras: dict[str, Transportadora] = field(default_factory=dict)
+
+    def transportadora(self, nome: str = "Transportadora Teste") -> Transportadora:
+        """Uma só instância por nome (D3-T: a transportadora é reaproveitada, não duplicada)."""
+        if nome not in self._transportadoras:
+            self._transportadoras[nome] = Transportadora(self._novo_id(), nome)
+        return self._transportadoras[nome]
 
     # --- atalhos de recurso -----------------------------------------------------------------
     @property
@@ -136,7 +143,7 @@ class Terminal:
         caminhao = Caminhao(
             id=self._novo_id(),
             placa=placa or f"TST{n:04d}",
-            transportadora=Transportadora(self._novo_id(), "Transportadora Teste"),
+            transportadora=self.transportadora(),
         )
         motorista = Motorista(self._novo_id(), f"Motorista {n}", f"DOC{n}")
         carga = Carga("Carga de teste", frozenset(caracteristicas or (C.COMUM,)))

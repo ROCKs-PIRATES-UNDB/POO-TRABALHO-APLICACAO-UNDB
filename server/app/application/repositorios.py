@@ -22,6 +22,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.application.autenticacao import Credencial
 from app.domain.cadastro import Caminhao, Funcionario, Motorista, Transportadora
 from app.domain.fila import PoliticaFila
 from app.domain.operacao import Operacao
@@ -34,7 +35,14 @@ class RepositorioDeTransportadoras(Protocol):
         """Levanta ``NaoEncontrado`` se não existir."""
         ...
 
-    def adicionar(self, transportadora: Transportadora) -> None: ...
+    def buscar_por_nome(self, nome: str) -> Transportadora | None:
+        """Pela chave de identidade (``chave_da_transportadora``): ignora maiúsculas e espaços
+        repetidos (D3-T). Reaproveitar ou criar é decisão do caso de uso."""
+        ...
+
+    def adicionar(self, transportadora: Transportadora) -> None:
+        """Levanta ``TransportadoraJaCadastrada`` se o nome (normalizado) já existir."""
+        ...
 
 
 class RepositorioDeMotoristas(Protocol):
@@ -42,7 +50,13 @@ class RepositorioDeMotoristas(Protocol):
         """Levanta ``NaoEncontrado`` se não existir."""
         ...
 
-    def adicionar(self, motorista: Motorista) -> None: ...
+    def buscar_por_documento(self, documento: str) -> Motorista | None:
+        """Pelo documento normalizado (D4-M). O nome nunca identifica o motorista."""
+        ...
+
+    def adicionar(self, motorista: Motorista) -> None:
+        """Levanta ``MotoristaJaCadastrado`` se o documento já existir."""
+        ...
 
 
 class RepositorioDeCaminhoes(Protocol):
@@ -66,6 +80,39 @@ class RepositorioDeFuncionarios(Protocol):
         ...
 
     def adicionar(self, funcionario: Funcionario) -> None: ...
+
+    def listar(self) -> list[Funcionario]:
+        """Todos, por nome e, em empate, por id."""
+        ...
+
+    def salvar(self, funcionario: Funcionario) -> None:
+        """Grava nome, função, habilitações e ``ativo`` de um funcionário já gravado."""
+        ...
+
+    def contar_administradores_ativos(self, *, bloquear: bool = False) -> int: ...
+
+
+class RepositorioDeCredenciais(Protocol):
+    def obter_por_login(self, login: str, *, bloquear: bool = False) -> Credencial | None:
+        """``login`` já normalizado. Com ``bloquear=True`` a linha fica travada até o fim da
+        transação (serializa a contagem de tentativas erradas)."""
+        ...
+
+    def obter_do_funcionario(
+        self, funcionario_id: UUID, *, bloquear: bool = False
+    ) -> Credencial | None: ...
+
+    def adicionar(self, credencial: Credencial) -> None:
+        """Levanta ``LoginJaCadastrado`` se o login já existir."""
+        ...
+
+    def salvar(self, credencial: Credencial) -> None:
+        """Grava hash, momento da troca, falhas e bloqueio de uma credencial já gravada."""
+        ...
+
+    def existe_administrador_ativo_com_acesso(self) -> bool:
+        """Há um administrador ativo que consegue entrar? (guarda do bootstrap)."""
+        ...
 
 
 class RepositorioDeRecursos(Protocol):

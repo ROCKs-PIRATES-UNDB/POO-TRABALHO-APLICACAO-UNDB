@@ -1,0 +1,40 @@
+# Ambiente local (B9): PostgreSQL 16 + API. Nenhum segredo vive neste arquivo: as senhas e a chave
+# vêm de um `.env` seu (ignorado pelo Git). Veja `.env.example`.
+#
+#   cp .env.example .env     # preencha POSTGRES_PASSWORD e AUTH_SECRET_KEY
+#   docker compose up --build
+#   docker compose exec api python -m app.cli criar-administrador --nome "Seu Nome" --login admin
+#
+# O primeiro administrador nasce só por esse comando (senha digitada, nunca padrão).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-terminal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-terminal}
+    volumes:
+      - dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Sem `ports`: o banco só é alcançável pela rede interna do compose.
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENV: ${ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-terminal}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-terminal}
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:?defina AUTH_SECRET_KEY no .env (32+ caracteres)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      TERMINAL_TZ: ${TERMINAL_TZ:-America/Sao_Paulo}
+    ports:
+      - "8000:8000"
+
+volumes:
+  dados:

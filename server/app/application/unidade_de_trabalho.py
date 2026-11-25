@@ -19,6 +19,7 @@ from typing import Protocol
 
 from app.application.repositorios import (
     RepositorioDeCaminhoes,
+    RepositorioDeCredenciais,
     RepositorioDeFuncionarios,
     RepositorioDeMotoristas,
     RepositorioDeOperacoes,
@@ -41,6 +42,9 @@ class UnidadeDeTrabalho(Protocol):
 
     @property
     def funcionarios(self) -> RepositorioDeFuncionarios: ...
+
+    @property
+    def credenciais(self) -> RepositorioDeCredenciais: ...
 
     @property
     def recursos(self) -> RepositorioDeRecursos: ...

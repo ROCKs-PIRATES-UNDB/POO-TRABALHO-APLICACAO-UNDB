@@ -1,17 +1,53 @@
-"""Controle de função por Proxy.
+"""Controle de função por Proxy e a matriz de permissões (D4-P).
 
-``ServicoComControleDeFuncao`` embrulha o ``ServicoDominioTerminal`` e, antes de delegar,
-confere se a função de quem pede está autorizada para aquela ação. É a mesma interface; quem
-usa não percebe a diferença, só ganha a verificação.
+``ServicoComControleDeFuncao`` (recursos e execução) e ``ServicoDeTriagemComControleDeFuncao``
+(chegada, documentação e inspeção) embrulham os serviços do domínio e, antes de delegar, conferem
+se quem pede está **ativo** e tem **função autorizada** para a ação. A interface é a mesma dos
+serviços embrulhados; quem os usa só ganha a verificação.
 
-Aplicação real, não decorativa: o back-end original e o Front já exigem supervisão para
-resolver ocorrência, mexer em manutenção e interditar área. O Proxy concentra isso num lugar só
-(``POLITICA_VIGENTE``), em vez de repetir ``if`` em cada método.
+**Falha fechada.** Uma ação que não está na ``POLITICA_VIGENTE`` é NEGADA para todos (antes, ação
+ausente era livre). Acrescentar uma ação ao sistema exige decidir, por escrito, quem pode fazê-la.
 
-IMPORTANTE (decisão D4 aberta): a política vigente contém SÓ o que já era exigido. Quem pode
-registrar chegada, inspecionar, cancelar etc. ainda não foi definido e, por isso, essas ações
-seguem livres aqui. Quando a D4 for decidida, basta acrescentar linhas à política.
-A regra de início (operador habilitado, RF03) continua no alocador, por ser regra de alocação.
+**A matriz** (``POLITICA_VIGENTE``) segue o menor privilégio para recepção, inspeção e operação; a
+supervisão e a administração podem tudo o que as demais funções podem (cobrem ausências e
+exceções) e só a administração gerencia funcionários e acessos. "Conferente" não é função do
+sistema e não recebe nenhuma permissão. Leituras (consultar operação, fila, painel) não são ações
+com responsável: exigem apenas um funcionário autenticado e ativo, e ficam na API.
+
+    ============================  ========  ========  ========  ==========  ======
+    ação                          RECEPCAO  INSPETOR  OPERADOR  SUPERVISOR  ADMIN
+    ============================  ========  ========  ========  ==========  ======
+    registrar_chegada                x                              x          x
+    validar_documentacao             x                              x          x
+    registrar_inspecao                         x                    x          x
+    autorizar_entrada                x                              x          x
+    iniciar_operacao                                     x
+    interromper                                          x          x          x
+    finalizar_operacao                                   x          x          x
+    cancelar                         x                              x          x
+    liberar_caminhao                 x                              x          x
+    registrar_ocorrencia             x         x         x          x          x
+    resolver_ocorrencia                                             x          x
+    alterar_manutencao                                              x          x
+    alterar_interdicao                                              x          x
+    gerenciar_funcionarios                                                     x
+    ============================  ========  ========  ========  ==========  ======
+
+Por que assim (hipóteses de projeto, não requisitos do cliente; mudar é editar uma linha):
+
+- chegada, documentação, entrada e liberação são a portaria (recepção); inspeção é do inspetor;
+- iniciar (e retomar, e a prévia de alocação) é SÓ do OPERADOR: o PDF do cliente diz que "nem todo
+  funcionário pode executar qualquer operação" e a regra RF03 exige a função OPERADOR habilitada ao
+  tipo. Supervisão e administração NÃO iniciam (recebem 403, não 409). A habilitação por tipo
+  (carga/descarga) segue sendo regra do alocador, e o alocador continua conferindo a função
+  (defesa em profundidade: a matriz e o domínio dizem a mesma coisa);
+- interromper e finalizar são de quem opera, com a supervisão cobrindo ausências;
+- cancelar não é do operador: no meio da execução exige interromper antes (D2) e a decisão de
+  desistir é da portaria ou da supervisão;
+- qualquer função pode REGISTRAR uma ocorrência (quem vê o problema avisa); só a supervisão
+  RESOLVE, muda manutenção e interdita área (já era assim no back-end original e no Front).
+
+A habilitação por tipo (RF03) continua no alocador, por ser regra de alocação.
 """
 
 from __future__ import annotations
@@ -22,30 +58,49 @@ from types import MappingProxyType
 from uuid import UUID
 
 from app.domain.alocacao import ResultadoInicio, SelecaoDeRecursos
-from app.domain.cadastro import Funcionario
+from app.domain.cadastro import Caminhao, Carga, Funcionario, Motorista, Transportadora
 from app.domain.contexto import Contexto
 from app.domain.erros import ErroDePermissao
 from app.domain.fila import ItemFila
 from app.domain.operacao import Operacao
 from app.domain.recursos import Area, Vaga
-from app.domain.registros import Ocorrencia
+from app.domain.registros import Inspecao, Ocorrencia
 from app.domain.servico import RecursoAfetado, ServicoDominioTerminal
 from app.domain.tipos import (
     FuncaoFuncionario,
     ImpactoOcorrencia,
     SeveridadeOcorrencia,
+    TipoOperacao,
     TipoRecurso,
 )
+from app.domain.triagem import ServicoDeTriagem
 
-SUPERVISAO = frozenset({FuncaoFuncionario.SUPERVISOR, FuncaoFuncionario.ADMINISTRADOR})
+F = FuncaoFuncionario
 
+SUPERVISAO = frozenset({F.SUPERVISOR, F.ADMINISTRADOR})
+
+REGISTRAR_CHEGADA = "registrar_chegada"
+VALIDAR_DOCUMENTACAO = "validar_documentacao"
+REGISTRAR_INSPECAO = "registrar_inspecao"
+AUTORIZAR_ENTRADA = "autorizar_entrada"
+INICIAR_OPERACAO = "iniciar_operacao"
+INTERROMPER = "interromper"
+FINALIZAR_OPERACAO = "finalizar_operacao"
+CANCELAR = "cancelar"
+LIBERAR_CAMINHAO = "liberar_caminhao"
+REGISTRAR_OCORRENCIA = "registrar_ocorrencia"
 RESOLVER_OCORRENCIA = "resolver_ocorrencia"
 ALTERAR_MANUTENCAO = "alterar_manutencao"
 ALTERAR_INTERDICAO = "alterar_interdicao"
+GERENCIAR_FUNCIONARIOS = "gerenciar_funcionarios"
+
+MENSAGEM_SO_SUPERVISAO = "Ação reservada à supervisão ou administração."
+MENSAGEM_SEM_PERMISSAO = "Sua função não tem permissão para esta ação."
+MENSAGEM_INATIVO = "Funcionário inativo: a ação não é permitida."
 
 
 class PoliticaDeFuncoes:
-    """Para cada ação, as funções autorizadas. Ação ausente da política é livre."""
+    """Para cada ação, as funções autorizadas. Ação ausente da política é NEGADA (D4-P)."""
 
     def __init__(self, exigidas: Mapping[str, Collection[FuncaoFuncionario]]) -> None:
         self._exigidas: Mapping[str, frozenset[FuncaoFuncionario]] = MappingProxyType(
@@ -55,20 +110,45 @@ class PoliticaDeFuncoes:
     def funcoes_de(self, acao: str) -> frozenset[FuncaoFuncionario] | None:
         return self._exigidas.get(acao)
 
+    @property
+    def acoes(self) -> frozenset[str]:
+        return frozenset(self._exigidas)
+
+    def acoes_da_funcao(self, funcao: FuncaoFuncionario) -> list[str]:
+        """As ações que a função pode executar, em ordem alfabética (para a API informar)."""
+        return sorted(acao for acao, funcoes in self._exigidas.items() if funcao in funcoes)
+
     def autoriza(self, acao: str, funcionario: Funcionario) -> bool:
         funcoes = self.funcoes_de(acao)
-        return funcoes is None or funcionario.funcao in funcoes
+        return funcoes is not None and funcionario.ativo and funcionario.funcao in funcoes
 
     def verificar(self, acao: str, funcionario: Funcionario) -> None:
-        if not self.autoriza(acao, funcionario):
-            raise ErroDePermissao("Ação reservada à supervisão ou administração.")
+        if not funcionario.ativo:
+            raise ErroDePermissao(MENSAGEM_INATIVO)
+        funcoes = self.funcoes_de(acao)
+        if funcoes is None or funcionario.funcao not in funcoes:
+            so_supervisao = funcoes is not None and funcoes <= SUPERVISAO
+            raise ErroDePermissao(
+                MENSAGEM_SO_SUPERVISAO if so_supervisao else MENSAGEM_SEM_PERMISSAO
+            )
 
 
 POLITICA_VIGENTE = PoliticaDeFuncoes(
     {
+        REGISTRAR_CHEGADA: {F.RECEPCAO, *SUPERVISAO},
+        VALIDAR_DOCUMENTACAO: {F.RECEPCAO, *SUPERVISAO},
+        REGISTRAR_INSPECAO: {F.INSPETOR, *SUPERVISAO},
+        AUTORIZAR_ENTRADA: {F.RECEPCAO, *SUPERVISAO},
+        INICIAR_OPERACAO: {F.OPERADOR},
+        INTERROMPER: {F.OPERADOR, *SUPERVISAO},
+        FINALIZAR_OPERACAO: {F.OPERADOR, *SUPERVISAO},
+        CANCELAR: {F.RECEPCAO, *SUPERVISAO},
+        LIBERAR_CAMINHAO: {F.RECEPCAO, *SUPERVISAO},
+        REGISTRAR_OCORRENCIA: set(F),
         RESOLVER_OCORRENCIA: SUPERVISAO,
         ALTERAR_MANUTENCAO: SUPERVISAO,
         ALTERAR_INTERDICAO: SUPERVISAO,
+        GERENCIAR_FUNCIONARIOS: {F.ADMINISTRADOR},
     }
 )
 
@@ -76,11 +156,10 @@ POLITICA_VIGENTE = PoliticaDeFuncoes(
 class ServicoComControleDeFuncao:
     """Mesma interface pública do ``ServicoDominioTerminal``, com um método explícito por ação.
 
-    Cada ação que tem um responsável pergunta à política, ANTES de qualquer outra validação, se
-    a função dele está autorizada; o nome da ação é o do método. Hoje só três ações têm linha na
-    política (``POLITICA_VIGENTE``); as demais são livres (D4 aberta), mas já passam pela
-    pergunta: quando a D4 for decidida, acrescentar uma linha à política basta, sem mexer aqui.
-    Consultas (``previa_alocacao``, ``ordenar_fila``) não têm responsável e delegam direto.
+    Cada ação pergunta à política, ANTES de qualquer outra validação, se o responsável está ativo
+    e tem função autorizada; o nome da ação é o do método. Toda ação tem linha na
+    ``POLITICA_VIGENTE`` (ação sem linha é negada). Consultas (``previa_alocacao``,
+    ``ordenar_fila``) não têm responsável e delegam direto.
 
     Não há ``__getattr__``: um método novo no serviço NÃO fica acessível pelo proxy até ser
     declarado aqui (o teste de interface acusa a diferença), então nenhuma ação passa por ele sem
@@ -116,17 +195,17 @@ class ServicoComControleDeFuncao:
         self._politica.verificar(ALTERAR_INTERDICAO, responsavel)
         return self._servico.alterar_interdicao(area_id, interditada, responsavel, motivo)
 
-    # --- ações livres hoje (D4): a pergunta existe, a política ainda não tem linha -----------
+    # --- demais ações do ciclo de vida -------------------------------------------------------
     def autorizar_entrada(
         self, operacao: Operacao, vaga_id: UUID, responsavel: Funcionario, ctx: Contexto
     ) -> Vaga:
-        self._politica.verificar("autorizar_entrada", responsavel)
+        self._politica.verificar(AUTORIZAR_ENTRADA, responsavel)
         return self._servico.autorizar_entrada(operacao, vaga_id, responsavel, ctx)
 
     def iniciar_operacao(
         self, operacao: Operacao, operador: Funcionario, ctx: Contexto
     ) -> ResultadoInicio:
-        self._politica.verificar("iniciar_operacao", operador)
+        self._politica.verificar(INICIAR_OPERACAO, operador)
         return self._servico.iniciar_operacao(operacao, operador, ctx)
 
     def interromper(
@@ -141,7 +220,7 @@ class ServicoComControleDeFuncao:
         impacto: ImpactoOcorrencia | None = None,
         recurso: RecursoAfetado | None = None,
     ) -> Ocorrencia:
-        self._politica.verificar("interromper", responsavel)
+        self._politica.verificar(INTERROMPER, responsavel)
         return self._servico.interromper(
             operacao,
             descricao,
@@ -156,17 +235,17 @@ class ServicoComControleDeFuncao:
     def cancelar(
         self, operacao: Operacao, motivo: str, responsavel: Funcionario, ctx: Contexto
     ) -> Ocorrencia:
-        self._politica.verificar("cancelar", responsavel)
+        self._politica.verificar(CANCELAR, responsavel)
         return self._servico.cancelar(operacao, motivo, responsavel, ctx)
 
     def finalizar_operacao(
         self, operacao: Operacao, responsavel: Funcionario, ctx: Contexto
     ) -> None:
-        self._politica.verificar("finalizar_operacao", responsavel)
+        self._politica.verificar(FINALIZAR_OPERACAO, responsavel)
         self._servico.finalizar_operacao(operacao, responsavel, ctx)
 
     def liberar_caminhao(self, operacao: Operacao, responsavel: Funcionario, ctx: Contexto) -> None:
-        self._politica.verificar("liberar_caminhao", responsavel)
+        self._politica.verificar(LIBERAR_CAMINHAO, responsavel)
         self._servico.liberar_caminhao(operacao, responsavel, ctx)
 
     # --- consultas: sem responsável, sem verificação -----------------------------------------
@@ -175,3 +254,67 @@ class ServicoComControleDeFuncao:
 
     def ordenar_fila(self, operacoes: Iterable[Operacao], agora: datetime) -> list[ItemFila]:
         return self._servico.ordenar_fila(operacoes, agora)
+
+
+class ServicoDeTriagemComControleDeFuncao:
+    """Mesma interface do ``ServicoDeTriagem``, com a pergunta à política antes de cada ação.
+
+    A triagem (chegada, documentação, inspeção) também passa pela matriz: o responsável precisa
+    estar ativo e ter função autorizada. Sem ``__getattr__``: nada passa sem estar declarado aqui.
+    """
+
+    def __init__(
+        self,
+        triagem: ServicoDeTriagem | None = None,
+        politica: PoliticaDeFuncoes = POLITICA_VIGENTE,
+    ) -> None:
+        self._triagem = triagem or ServicoDeTriagem()
+        self._politica = politica
+
+    def criar_operacao(
+        self,
+        caminhao: Caminhao,
+        motorista: Motorista,
+        carga: Carga,
+        tipo: TipoOperacao,
+        responsavel: Funcionario,
+        ctx: Contexto,
+        *,
+        documentacao_regular: bool,
+        exige_inspecao: bool = False,
+        transportadora: Transportadora | None = None,
+    ) -> Operacao:
+        self._politica.verificar(REGISTRAR_CHEGADA, responsavel)
+        return self._triagem.criar_operacao(
+            caminhao,
+            motorista,
+            carga,
+            tipo,
+            responsavel,
+            ctx,
+            documentacao_regular=documentacao_regular,
+            exige_inspecao=exige_inspecao,
+            transportadora=transportadora,
+        )
+
+    def validar_documentacao(
+        self,
+        operacao: Operacao,
+        regular: bool,
+        responsavel: Funcionario,
+        ctx: Contexto,
+        observacao: str | None = None,
+    ) -> Ocorrencia | None:
+        self._politica.verificar(VALIDAR_DOCUMENTACAO, responsavel)
+        return self._triagem.validar_documentacao(operacao, regular, responsavel, ctx, observacao)
+
+    def registrar_inspecao(
+        self,
+        operacao: Operacao,
+        resultado: str,
+        aprovada: bool,
+        responsavel: Funcionario,
+        ctx: Contexto,
+    ) -> Inspecao:
+        self._politica.verificar(REGISTRAR_INSPECAO, responsavel)
+        return self._triagem.registrar_inspecao(operacao, resultado, aprovada, responsavel, ctx)

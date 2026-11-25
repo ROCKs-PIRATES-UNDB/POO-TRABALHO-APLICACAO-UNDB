@@ -20,6 +20,7 @@ TABELAS = {
     "area", "vaga", "doca", "equipamento",
     "operacao", "inspecao", "ocorrencia", "interrupcao", "historico_evento",
     "alocacao", "politica_fila", "politica_fila_peso",
+    "credencial",
 }  # fmt: skip
 
 # tipo no PostgreSQL -> enum do domínio. Os rótulos no banco são os NOMES dos membros.
@@ -191,7 +192,7 @@ def test_gera_o_sql_offline(banco_vazio, capsys):
     assert "CREATE TRIGGER trg_alocacao_historico" in sql
 
 
-def test_a_inspecao_do_banco_ve_as_16_tabelas(engine):
+def test_a_inspecao_do_banco_ve_as_17_tabelas(engine):
     assert set(inspect(engine).get_table_names()) - {"alembic_version"} == TABELAS
 
 

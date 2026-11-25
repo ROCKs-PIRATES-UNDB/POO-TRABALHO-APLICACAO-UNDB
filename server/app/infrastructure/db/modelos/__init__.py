@@ -2,6 +2,7 @@
 
 from app.infrastructure.db.modelos.cadastro import (
     CaminhaoModelo,
+    CredencialModelo,
     FuncionarioModelo,
     MotoristaModelo,
     TransportadoraModelo,
@@ -26,6 +27,7 @@ __all__ = [
     "AlocacaoModelo",
     "AreaModelo",
     "CaminhaoModelo",
+    "CredencialModelo",
     "DocaModelo",
     "EquipamentoModelo",
     "EventoHistoricoModelo",

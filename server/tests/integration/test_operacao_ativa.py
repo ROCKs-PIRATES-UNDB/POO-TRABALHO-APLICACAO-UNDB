@@ -94,12 +94,12 @@ def test_duas_chegadas_simultaneas_do_mesmo_caminhao_so_uma_vence(c, sessao, eng
         def _(con):
             con.execute(
                 text(
-                    "INSERT INTO operacao (caminhao_id, motorista_id, tipo, descricao_carga,"
-                    " caracteristicas, chegada_em, estado, documentacao_regular)"
-                    " VALUES (:c, :m, 'CARGA', 'x', ARRAY['COMUM']::caracteristica_carga[],"
+                    "INSERT INTO operacao (caminhao_id, motorista_id, transportadora_id, tipo,"
+                    " descricao_carga, caracteristicas, chegada_em, estado, documentacao_regular)"
+                    " VALUES (:c, :m, :tr, 'CARGA', 'x', ARRAY['COMUM']::caracteristica_carga[],"
                     " :t, 'AGUARDANDO_ENTRADA', true)"
                 ),
-                {"c": caminhao.id, "m": motorista_id, "t": T0},
+                {"c": caminhao.id, "m": motorista_id, "tr": caminhao.transportadora_id, "t": T0},
             )
 
         return _

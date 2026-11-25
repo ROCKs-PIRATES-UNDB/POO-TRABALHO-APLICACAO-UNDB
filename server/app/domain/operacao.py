@@ -19,13 +19,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from app.domain.cadastro import Caminhao, Carga, Motorista
+from app.domain.cadastro import Caminhao, Carga, Motorista, Transportadora
 from app.domain.contexto import Contexto, instante_utc
 from app.domain.erros import ErroDeDominio, ErroDeValidacao, NaoEncontrado, TransicaoInvalida
 from app.domain.fluxo import (
     ESTADOS_ATIVOS,
     TRANSICOES,
     EstadoFluxo,
+    estado_apos_documentacao_regular,
     estado_inicial,
 )
 from app.domain.registros import EventoHistorico, Inspecao, Interrupcao, Ocorrencia
@@ -42,6 +43,18 @@ from app.domain.tipos import (
 )
 
 E = EstadoCaminhao
+
+
+def _limpar_observacao(observacao: str | None) -> str | None:
+    if observacao is None:
+        return None
+    if not isinstance(observacao, str):
+        raise ErroDeValidacao("Observação inválida.")
+    return observacao.strip() or None
+
+
+def _texto(base: str, detalhe: str | None) -> str:
+    return base if detalhe is None else f"{base[:-1]}: {detalhe}"
 
 
 def limpar_descricao_interrupcao(descricao: str) -> str:
@@ -98,6 +111,9 @@ class Operacao:
     id: UUID
     caminhao: Caminhao
     motorista: Motorista  # D7.1: quem conduz NESTA viagem (o caminhão não guarda motorista)
+    # D3-T: a transportadora responsável NESTA viagem. A do cadastro do caminhão (a da primeira
+    # chegada) não é alterada por ela, e uma operação passada nunca muda.
+    transportadora: Transportadora
     carga: Carga
     tipo: TipoOperacao
     chegada_em: datetime
@@ -129,12 +145,16 @@ class Operacao:
         documentacao_regular: bool,
         exige_inspecao: bool = False,
         responsavel_id: UUID | None = None,
+        transportadora: Transportadora | None = None,
     ) -> None:
         if not isinstance(tipo, TipoOperacao):
             raise ErroDeValidacao("Tipo de operação inválido.")
         self.id = id
         self.caminhao = caminhao
         self.motorista = motorista
+        self.transportadora = (
+            transportadora if transportadora is not None else (caminhao.transportadora)
+        )
         self.carga = carga
         self.tipo = tipo
         self.chegada_em = instante_utc(chegada_em, "chegada_em")
@@ -177,6 +197,7 @@ class Operacao:
         inspecoes: list[Inspecao] | None = None,
         ocorrencias: list[Ocorrencia] | None = None,
         interrupcoes: list[Interrupcao] | None = None,
+        transportadora: Transportadora | None = None,
     ) -> Operacao:
         """Monta uma operação já existente (leitura do banco) sem gerar eventos novos.
 
@@ -197,6 +218,7 @@ class Operacao:
             documentacao_regular=documentacao_regular,
             exige_inspecao=exige_inspecao,
             responsavel_id=responsavel_id,
+            transportadora=transportadora,
         )
         iniciada_em = None if iniciada_em is None else instante_utc(iniciada_em, "iniciada_em")
         finalizada_em = (
@@ -367,22 +389,79 @@ class Operacao:
         )
 
     # --- triagem: documentação e inspeção ----------------------------------------------------
+    @property
+    def inspecao_aprovada(self) -> bool:
+        """A inspeção mais recente foi aprovada (uma reprovação posterior anula a anterior)."""
+        return bool(self._inspecoes) and self._inspecoes[-1].aprovado
+
+    @property
+    def inspecao_pendente(self) -> bool:
+        """A inspeção é obrigatória (``exige_inspecao``) e ainda não há uma aprovada (D1)."""
+        return self.exige_inspecao and not self.inspecao_aprovada
+
+    @property
+    def ocorrencia_documentacao_aberta(self) -> Ocorrencia | None:
+        for ocorrencia in self._ocorrencias:
+            if ocorrencia.tipo is TipoOcorrencia.DOCUMENTACAO_IRREGULAR and ocorrencia.aberta:
+                return ocorrencia
+        return None
+
     def validar_documentacao(
-        self, regular: bool, ctx: Contexto, responsavel_id: UUID | None = None
+        self,
+        regular: bool,
+        ctx: Contexto,
+        responsavel_id: UUID | None = None,
+        observacao: str | None = None,
     ) -> Ocorrencia | None:
-        """Regular: vai a ``AGUARDANDO_ENTRADA``. Irregular: abre ocorrência e mantém a etapa."""
+        """Cada verificação fica no histórico (evento ``DOCUMENTACAO``).
+
+        - **Regular:** vai a ``AGUARDANDO_INSPECAO`` se a inspeção é obrigatória e ainda não foi
+          aprovada (D1); senão, a ``AGUARDANDO_ENTRADA``. Não há atalho em torno da inspeção.
+        - **Irregular:** mantém a etapa e garante UMA ocorrência ``DOCUMENTACAO_IRREGULAR`` aberta
+          (D2). Se já existe uma aberta, devolve a mesma, sem criar outra: o problema ainda não
+          resolvido é o mesmo, e a nova verificação fica só como evento. Resolvida a anterior, uma
+          nova irregularidade abre outra ocorrência.
+
+        A ocorrência aberta NÃO é resolvida aqui: resolver é ação de supervisão (D4-P).
+        """
         if self.estado is not E.AGUARDANDO_DOCUMENTACAO:
             raise ErroDeDominio("Documentação só pode ser validada na triagem.")
-        self._documentacao_regular = regular
+        detalhe = _limpar_observacao(observacao)
         if regular:
-            self._mudar_estado(E.AGUARDANDO_ENTRADA, ctx, responsavel_id)
+            destino = estado_apos_documentacao_regular(self.exige_inspecao, self.inspecao_aprovada)
+            self.verificar_transicao(destino)
+            self._documentacao_regular = True
+            self.registrar_evento(
+                TipoEvento.DOCUMENTACAO,
+                _texto("Documentação verificada: regular.", detalhe),
+                ctx,
+                responsavel_id,
+            )
+            self._mudar_estado(destino, ctx, responsavel_id)
             return None
-        return self.registrar_ocorrencia(
-            TipoOcorrencia.DOCUMENTACAO_IRREGULAR,
-            "Documentação irregular na chegada.",
+        existente = self.ocorrencia_documentacao_aberta
+        descricao = _texto("Documentação irregular na chegada.", detalhe)
+        ocorrencia = existente or Ocorrencia(
+            id=ctx.novo_id(),
+            tipo=TipoOcorrencia.DOCUMENTACAO_IRREGULAR,
+            descricao=descricao,
+            criada_em=ctx.instante,
+            responsavel_id=responsavel_id,
+            operacao_id=self.id,
+        )  # valida antes de tocar na operação
+        self._documentacao_regular = False
+        self.registrar_evento(
+            TipoEvento.DOCUMENTACAO,
+            _texto("Documentação verificada: irregular.", detalhe),
             ctx,
             responsavel_id,
         )
+        if existente is None:
+            self._ocorrencias.append(ocorrencia)
+            if responsavel_id is not None:
+                self._responsavel_id = responsavel_id
+            self.registrar_evento(TipoEvento.OCORRENCIA, ocorrencia.descricao, ctx, responsavel_id)
+        return ocorrencia
 
     def registrar_inspecao(
         self,
@@ -395,6 +474,8 @@ class Operacao:
             raise ErroDeDominio("Caminhão não está aguardando inspeção.")
         if not isinstance(resultado, str) or not resultado.strip():
             raise ErroDeDominio("Informe o resultado da inspeção.")
+        if aprovada:
+            self.verificar_transicao(E.AGUARDANDO_ENTRADA)
         inspecao = Inspecao(
             id=ctx.novo_id(),
             resultado=resultado.strip(),
@@ -403,16 +484,29 @@ class Operacao:
             responsavel_id=responsavel_id,
         )
         self._inspecoes.append(inspecao)
-        self.registrar_evento(TipoEvento.INSPECAO, inspecao.resultado, ctx, responsavel_id)
-        self._mudar_estado(
-            E.AGUARDANDO_ENTRADA if aprovada else E.AGUARDANDO_DOCUMENTACAO, ctx, responsavel_id
+        self.registrar_evento(
+            TipoEvento.INSPECAO,
+            f"Inspeção {'aprovada' if aprovada else 'reprovada'}: {inspecao.resultado}",
+            ctx,
+            responsavel_id,
         )
+        if aprovada:
+            self._mudar_estado(E.AGUARDANDO_ENTRADA, ctx, responsavel_id)
+        elif responsavel_id is not None:
+            # Reprovada: a operação permanece em AGUARDANDO_INSPECAO (D1). Não é irregularidade
+            # documental e não há estado novo: a inspeção e o evento acima são o registro.
+            self._responsavel_id = responsavel_id
         return inspecao
 
     # --- entrada no pátio --------------------------------------------------------------------
     def verificar_liberada_para_entrada(self) -> None:
+        """Só entra no pátio quem está em ``AGUARDANDO_ENTRADA`` E, se a inspeção é obrigatória,
+        tem a inspeção mais recente aprovada (D1). Segunda barreira, independente do caminho que
+        levou à etapa."""
         if self.estado is not E.AGUARDANDO_ENTRADA:
             raise ErroDeDominio("Operação não está liberada para entrada.")
+        if self.inspecao_pendente:
+            raise ErroDeDominio("Inspeção obrigatória sem aprovação: a entrada não é liberada.")
 
     def registrar_entrada_no_patio(self, ctx: Contexto, responsavel_id: UUID | None = None) -> None:
         self.verificar_liberada_para_entrada()
@@ -629,11 +723,13 @@ class FabricaOperacao:
         documentacao_regular: bool,
         exige_inspecao: bool = False,
         responsavel_id: UUID | None = None,
+        transportadora: Transportadora | None = None,
     ) -> Operacao:
         operacao = Operacao(
             id=ctx.novo_id(),
             caminhao=caminhao,
             motorista=motorista,
+            transportadora=transportadora,
             carga=carga,
             tipo=tipo,
             chegada_em=ctx.instante,
@@ -642,5 +738,11 @@ class FabricaOperacao:
             responsavel_id=responsavel_id,
         )
         # A chegada não existe no back-end original; vem do Front (store). Ver relatório da B2.
-        operacao.registrar_evento(TipoEvento.CHEGADA, "Chegada registrada.", ctx, responsavel_id)
+        descricao = "Chegada registrada."
+        if operacao.transportadora != caminhao.transportadora:
+            descricao += (
+                f" Transportadora desta viagem: {operacao.transportadora.nome} "
+                f"(cadastro do caminhão: {caminhao.transportadora.nome})."
+            )
+        operacao.registrar_evento(TipoEvento.CHEGADA, descricao, ctx, responsavel_id)
         return operacao

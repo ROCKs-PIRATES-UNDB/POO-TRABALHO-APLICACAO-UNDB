@@ -61,6 +61,55 @@ def _placa(c, s):
     return lambda: c.caminhao(placa="DUP0001")
 
 
+def _transportadora_repetida(c, s):
+    c.transportadora(nome="Rota Norte")
+    return lambda: c.transportadora(nome="  rota   NORTE ")  # mesmo nome, outra grafia
+
+
+def _motorista_repetido(c, s):
+    c.motorista(documento="12345678900")
+    return lambda: c.motorista(documento="12345678900")
+
+
+def _codigo_de_vaga_repetido(c, s):
+    c.vaga(codigo="P-01")
+    return lambda: c.vaga(codigo=" p-01 ")
+
+
+def _codigo_de_doca_repetido(c, s):
+    c.doca(codigo="D-01")
+    return lambda: c.doca(codigo=" d-01 ")
+
+
+def _login_repetido(c, s):
+    from datetime import datetime, timezone
+
+    from app.infrastructure.db.modelos import CredencialModelo
+
+    def criar():
+        func = c.funcionario()
+        c._salvar(
+            CredencialModelo(
+                funcionario_id=func.id,
+                login="ana.souza",
+                senha_hash="$argon2id$x",
+                senha_alterada_em=datetime.now(timezone.utc),
+                criada_em=datetime.now(timezone.utc),
+            )
+        )
+
+    criar()
+    return criar
+
+
+def _ocorrencia_de_documentacao_aberta_duplicada(c, s):
+    from app.domain.tipos import TipoOcorrencia
+
+    op = c.operacao()
+    c.ocorrencia(op, tipo=TipoOcorrencia.DOCUMENTACAO_IRREGULAR)
+    return lambda: c.ocorrencia(op, tipo=TipoOcorrencia.DOCUMENTACAO_IRREGULAR)
+
+
 def _operacao_ativa(c, s):
     cam = c.caminhao()
     c.operacao(caminhao_id=cam.id)
@@ -147,6 +196,12 @@ def _interrupcao_historico(c, s):
 
 CASOS: dict[str, Callable] = {
     "uq_caminhao_placa": _placa,
+    "uq_transportadora_nome_normalizado": _transportadora_repetida,
+    "uq_motorista_documento": _motorista_repetido,
+    "uq_vaga_codigo_normalizado": _codigo_de_vaga_repetido,
+    "uq_doca_codigo_normalizado": _codigo_de_doca_repetido,
+    "uq_credencial_login": _login_repetido,
+    "uq_ocorrencia_documentacao_aberta": _ocorrencia_de_documentacao_aberta_duplicada,
     "uq_operacao_ativa_por_caminhao": _operacao_ativa,
     "uq_interrupcao_aberta_por_operacao": _interrupcao_aberta,
     "uq_alocacao_vaga_aberta": _recurso_ja_alocado("vaga"),
@@ -256,7 +311,7 @@ class TestPorTipoDeViolacao:
         assert "ck_" not in str(erro) and "nome" not in str(erro)
 
     def test_chave_primaria_repetida(self, c, sessao):
-        t = c.transportadora()
+        t = c.transportadora(nome="Outra Transportadora")
         erro = recusa(sessao, lambda: sessao.execute(
             text("INSERT INTO transportadora (id, nome) VALUES (:i, 'x')"), {"i": t.id}
         ))  # fmt: skip

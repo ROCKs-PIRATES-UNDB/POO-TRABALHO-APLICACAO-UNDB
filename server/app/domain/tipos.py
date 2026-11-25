@@ -72,8 +72,13 @@ class ImpactoOcorrencia(str, Enum):
 
 
 class TipoOcorrencia(str, Enum):
-    """Os 7 tipos do back-end original. "Caminhão com problema" (8º do PDF) NÃO foi incluído: o
-    significado não está definido (decisão D3, aberta)."""
+    """Os 8 tipos do PDF do cliente: os 7 do back-end original e "caminhão com problema".
+
+    ``CAMINHAO_COM_PROBLEMA`` (D3-O) é um tipo de registro: o PDF o nomeia, mas não define
+    consequência operacional. Por isso não muda estado, não bloqueia etapa e não toca em recurso;
+    é tratado como os demais tipos (vinculado à operação, aberto, rastreável, resolvido pela
+    supervisão).
+    """
 
     EQUIPAMENTO_QUEBRADO = "EQUIPAMENTO_QUEBRADO"
     DOCUMENTACAO_IRREGULAR = "DOCUMENTACAO_IRREGULAR"
@@ -82,6 +87,7 @@ class TipoOcorrencia(str, Enum):
     AREA_INTERDITADA = "AREA_INTERDITADA"
     ATRASO = "ATRASO"
     CANCELAMENTO = "CANCELAMENTO"
+    CAMINHAO_COM_PROBLEMA = "CAMINHAO_COM_PROBLEMA"
 
 
 class FuncaoFuncionario(str, Enum):
@@ -101,6 +107,9 @@ class TipoEvento(str, Enum):
     OPERACAO_FINALIZADA = "OPERACAO_FINALIZADA"
     # Só existe no Front (a store o grava na chegada); o back-end original não registra a chegada.
     CHEGADA = "CHEGADA"
+    # Cada verificação da documentação (regular ou irregular) fica registrada, mesmo quando não
+    # muda o estado nem abre ocorrência (D2): o histórico das tentativas não se perde.
+    DOCUMENTACAO = "DOCUMENTACAO"
 
 
 class TipoRecurso(str, Enum):

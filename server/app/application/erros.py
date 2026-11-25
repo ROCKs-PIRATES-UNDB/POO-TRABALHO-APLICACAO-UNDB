@@ -55,6 +55,30 @@ class PlacaJaCadastrada(RegistroDuplicado):
     codigo = "PLACA_JA_CADASTRADA"
 
 
+class TransportadoraJaCadastrada(RegistroDuplicado):
+    codigo = "TRANSPORTADORA_JA_CADASTRADA"
+
+
+class MotoristaJaCadastrado(RegistroDuplicado):
+    codigo = "MOTORISTA_JA_CADASTRADO"
+
+
+class CodigoDeRecursoJaCadastrado(RegistroDuplicado):
+    """Código de vaga ou de doca repetido (sem distinguir maiúsculas nem espaços nas pontas)."""
+
+    codigo = "CODIGO_DE_RECURSO_JA_CADASTRADO"
+
+
+class LoginJaCadastrado(RegistroDuplicado):
+    codigo = "LOGIN_JA_CADASTRADO"
+
+
+class OcorrenciaAbertaDuplicada(RegistroDuplicado):
+    """D2: já existe uma ocorrência de documentação irregular aberta para a operação."""
+
+    codigo = "OCORRENCIA_ABERTA_DUPLICADA"
+
+
 class OperacaoAtivaJaExiste(RegistroDuplicado):
     """D7.3: um caminhão só tem uma operação fora de ``FINALIZADO``."""
 
@@ -138,3 +162,25 @@ class ErroDeInvariante(RuntimeError):
         resumo = "; ".join(f"{v.codigo}: {v.mensagem}" for v in self.violacoes[:5])
         extra = f" (+{len(self.violacoes) - 5})" if len(self.violacoes) > 5 else ""
         super().__init__(f"Invariantes violadas, transação desfeita: {resumo}{extra}")
+
+
+# --- autenticação (D5-R) --------------------------------------------------------------------
+class ErroDeAutenticacao(Exception):
+    """Quem pede não provou quem é (sem token, token inválido ou vencido, login ou senha errados,
+    funcionário inativo). A API responde 401 e a mensagem é SEMPRE genérica: nunca diz se o login
+    existe, se a conta está bloqueada ou se o funcionário está inativo."""
+
+    codigo = "NAO_AUTENTICADO"
+    MENSAGEM = "Autenticação necessária ou inválida."
+
+    def __init__(self, mensagem: str | None = None) -> None:
+        super().__init__(mensagem or self.MENSAGEM)
+        self.mensagem = mensagem or self.MENSAGEM
+
+
+class CredenciaisInvalidas(ErroDeAutenticacao):
+    MENSAGEM = "Login ou senha inválidos."
+
+
+class AutenticacaoNaoConfigurada(Exception):
+    """``AUTH_SECRET_KEY`` não foi definida: a API não autentica ninguém (fail closed, 503)."""

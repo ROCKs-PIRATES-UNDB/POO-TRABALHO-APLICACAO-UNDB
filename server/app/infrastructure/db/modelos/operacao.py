@@ -51,6 +51,7 @@ from app.infrastructure.db.modelos.cadastro import (
     CaminhaoModelo,
     FuncionarioModelo,
     MotoristaModelo,
+    TransportadoraModelo,
 )
 
 
@@ -107,6 +108,10 @@ class OperacaoModelo(Base):
     motorista_id: Mapped[UUID] = mapped_column(
         ForeignKey("motorista.id", ondelete="RESTRICT"), index=True
     )
+    # D3-T: a transportadora desta viagem (a do caminhão é a do cadastro, não muda a cada chegada).
+    transportadora_id: Mapped[UUID] = mapped_column(
+        ForeignKey("transportadora.id", ondelete="RESTRICT"), index=True
+    )
     tipo: Mapped[TipoOperacao] = mapped_column(enum_pg(TipoOperacao, "tipo_operacao"))
     # D8 (aberta): a carga fica embutida, como no domínio (valor sem identidade própria).
     descricao_carga: Mapped[str]
@@ -135,6 +140,7 @@ class OperacaoModelo(Base):
 
     caminhao: Mapped[CaminhaoModelo] = relationship()
     motorista: Mapped[MotoristaModelo] = relationship()
+    transportadora: Mapped[TransportadoraModelo] = relationship()
     responsavel: Mapped[FuncionarioModelo | None] = relationship()
     eventos: Mapped[list[EventoHistoricoModelo]] = relationship(
         order_by="EventoHistoricoModelo.ordem", back_populates="operacao"
@@ -224,6 +230,15 @@ class OcorrenciaModelo(Base):
         ),
         Index("ix_ocorrencia_operacao_ordem", "operacao_id", "ordem"),
         Index("ix_ocorrencia_estado", "estado"),
+        # D2: um problema de documentação ainda não resolvido tem UMA ocorrência por operação.
+        # Resolvida a anterior, uma nova irregularidade pode abrir outra. Segunda linha de defesa
+        # do domínio (``Operacao.validar_documentacao``), que vale também numa corrida.
+        Index(
+            "uq_ocorrencia_documentacao_aberta",
+            "operacao_id",
+            unique=True,
+            postgresql_where=text("tipo = 'DOCUMENTACAO_IRREGULAR' AND estado = 'ABERTA'"),
+        ),
     )
 
     id: Mapped[UUID] = pk_uuid()

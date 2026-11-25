@@ -2,8 +2,11 @@
 
 Back-end do terminal portuário. Python + FastAPI. Etapas entregues: **B1** (estrutura,
 configuração e testes iniciais), **B2** (domínio puro), **B3** (modelagem PostgreSQL com
-SQLAlchemy 2 e migrações Alembic) e **B4** (repositórios, transações, Unit of Work e controle de
-concorrência). Casos de uso e rotas entram nas etapas B5 em diante; Docker, na B9.
+SQLAlchemy 2 e migrações Alembic), **B4** (repositórios, transações, Unit of Work e controle de
+concorrência) e **B5** (chegada, documentação, inspeção e entrada no pátio: primeiros casos de uso
+e rotas de negócio) e **B6–B9** (alocação e execução, ocorrências e manutenção, fila/painel/
+relatórios, dados de demonstração e Docker), mais **autenticação e autorização** (D5-R/D4-P).
+Contrato para o Front-End: `docs/contrato-api-v1-frontend.md` e `docs/openapi-v1.json`.
 
 > O back-end original do Jhonata (`main.py`, `api.py`, `requirements.txt` na raiz da
 > branch) **não foi alterado nem movido**. Ele continua sendo a base; o domínio dele foi
@@ -77,6 +80,85 @@ with fabrica() as uow:
   em `erro.restricao`, para log. Erro inesperado sobe sem tradução.
 - Depois de uma falha de escrita a transação fica interrompida: só resta desfazer.
 
+## Chegada, triagem e entrada no pátio (B5)
+
+Quatro casos de uso em `app/application/casos_de_uso/`, cada um em **uma unidade de trabalho**
+(uma transação): `RegistrarChegada`, `ValidarDocumentacao`, `RegistrarInspecao`,
+`AutorizarEntrada` (mais `ConsultarOperacao`, só leitura). Todos chamam as ações do domínio pela
+porta única (`ServicoDeTriagem`; `ServicoDominioTerminal` atrás de `ServicoComControleDeFuncao`) e,
+**antes do commit**, `confirmar_se_consistente` (`application/invariantes.py`): se o domínio deixou
+operação e recursos em desacordo, a transação é desfeita e a API responde 500 genérico.
+
+| Método e rota (`/api/v1`) | Caso de uso | Sucesso |
+|---|---|---|
+| `POST /operations` | `RegistrarChegada` | 201 |
+| `GET /operations/{id}` | `ConsultarOperacao` | 200 |
+| `POST /operations/{id}/documentation` | `ValidarDocumentacao` | 200 |
+| `POST /operations/{id}/inspections` | `RegistrarInspecao` | 200 |
+| `POST /operations/{id}/yard-entry` | `AutorizarEntrada` | 200 |
+
+Erros: `{"codigo": "...", "detail": "..."}`. 422 dado inválido, 404 não encontrado, 403 função
+não autorizada, 409 regra recusada ou conflito (inclui "já possui operação ativa"), 500 defeito
+(sem SQL nem restrição na resposta, detalhe só no log), 503 sem `DATABASE_URL`. A tabela completa
+está em `app/api/v1/erros.py`. Os caminhos e campos são uma **proposta de contrato** (seguem o
+`api.py` original) para validar com o Back-End. **Desde a autenticação, `responsavel_id` não é mais
+enviado**: o responsável vem do token (`Authorization: Bearer ...`).
+
+Entrada no pátio **não** inicia a operação nem reserva doca ou equipamento (B6): ocupa só a vaga
+escolhida por quem autoriza (`vaga_id`).
+
+`DATABASE_URL` agora também é lida pela aplicação: `create_app()` abre o engine ao subir
+(`lifespan`) e o descarta ao parar; cada requisição usa a própria unidade de trabalho. Sem
+`DATABASE_URL` a API sobe, `/health` responde e as rotas de negócio respondem 503.
+Relatório da etapa: `docs/etapa-5-chegada-triagem-entrada.md`.
+
+## Autenticação, autorização e demais rotas (B6–B9)
+
+- **Login:** `POST /api/v1/auth/login` (`login` + `senha`) devolve JWT; `GET /auth/me`,
+  `POST /auth/change-password`. Senhas com Argon2id; token HS256 conferido a cada requisição no
+  banco (funcionário ativo, credencial e versão da senha). 5 falhas bloqueiam por 15 min. Todas
+  as rotas de negócio exigem token (401) e função autorizada (403); a matriz fica em
+  `app/domain/permissoes.py`. Iniciar/retomar operação (e a prévia de alocação) é **só do
+  OPERADOR** (RF03): supervisão e administração recebem 403, e o 409 fica para conflito de regra. `AUTH_SECRET_KEY` (≥ 32 caracteres) é obrigatória; sem ela, 503.
+- **Funcionários:** `/employees` (somente ADMINISTRADOR); não é possível desativar/rebaixar o
+  último administrador nem a si mesmo.
+- **Execução:** `/operations/{id}/start`, `/allocation-preview`, `/interrupt`, `/cancel`,
+  `/finish`, `/release`. **Ocorrências/manutenção:** `/operations/{id}/occurrences`,
+  `/resources`, `PUT /resources/{tipo}/{id}/maintenance`, `PUT /areas/{id}/interdiction`.
+  **Consultas:** `/operations`, `/queue`, `/dashboard`, `/reports/summary`.
+- **CLI** (`python -m app.cli`): `migrar`, `criar-administrador` (senha por prompt ou
+  `--senha-stdin`, nunca por argumento), `redefinir-senha`, `carregar-recursos-demonstracao`
+  (idempotente; não cria funcionários nem credenciais).
+- **Docker:** `docker compose up` (exige `POSTGRES_PASSWORD` e `AUTH_SECRET_KEY` no `.env`; ver
+  `.env.example`). A imagem **não foi construída** até aqui (o ambiente de desenvolvimento não tinha
+  daemon Docker); o que foi verificado e o que falta está em "Validar o Docker na sua máquina".
+
+### Validar o Docker na sua máquina
+
+```bash
+cd server
+cp .env.example .env     # preencha POSTGRES_PASSWORD (letras/números/-/_) e AUTH_SECRET_KEY (32+)
+docker compose config -q                      # valida o compose e as variáveis obrigatórias
+docker build --check .                        # lint do Dockerfile (BuildKit)
+docker compose up --build -d
+docker compose ps                             # db e api devem ficar "healthy"
+curl -s http://localhost:8000/api/v1/health   # {"status":"ok",...}
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/api/v1/operations   # 401
+docker compose exec api python -m app.cli criar-administrador --nome "Seu Nome" --login admin
+# Linux/macOS (shell): primeiro login
+curl -s -X POST http://localhost:8000/api/v1/auth/login -H 'content-type: application/json' \
+     -d '{"login":"admin","senha":"<a senha digitada>"}'
+docker compose exec api python -m app.cli carregar-recursos-demonstracao   # opcional
+docker compose down            # (acrescente -v para apagar o volume do banco)
+```
+
+Verificado sem Docker (instalação do pacote em ambiente limpo, fora da pasta do código): `pip install .`
+inclui as migrações; `python -m app.cli migrar` (duas vezes), `criar-administrador --senha-stdin`,
+`uvicorn app.main:create_app --factory`, `/health` 200, rota protegida sem token 401 e login 200.
+`docker compose config` com variáveis válidas gera a configuração; sem elas, falha pedindo
+`POSTGRES_PASSWORD` e `AUTH_SECRET_KEY`. Não verificado: `docker build`, `docker compose up`, o
+`HEALTHCHECK` dentro do contêiner e a imagem `postgres:16`.
+
 ## Testes e lint
 
 ```bash
@@ -91,8 +173,9 @@ pytest -m "not integracao"  # só o que não precisa de banco
 
 Os testes de `tests/integration/` rodam contra PostgreSQL de verdade (nunca SQLite nem mocks),
 porque o que se testa são índices parciais, gatilhos, enums nativos, travas e transações. Os da
-B4 (`test_b4_*.py`) incluem concorrência com várias conexões e threads: a segunda unidade de
-trabalho é vista parada numa trava (`pg_stat_activity`) antes de a primeira confirmar.
+B4 e da B5 (`test_b4_*.py`, `test_b5_*.py`) incluem concorrência com várias conexões e threads: a
+segunda unidade de trabalho é vista parada numa trava (`pg_stat_activity`) antes de a primeira
+confirmar.
 
 ## Estrutura
 
@@ -105,7 +188,9 @@ server/
     main.py               create_app(): CORS, rotas, relógio e settings injetáveis
     core/                 config (variáveis de ambiente), log, tempo (relógio injetável)
     domain/               regras de negócio puras            (B2: implementado; ver app/domain/__init__.py)
-    application/          contratos e erros de persistência   (B4; casos de uso entram na B5+)
+    application/          contratos, erros e casos de uso     (B4: contratos; B5: casos de uso)
+      casos_de_uso/       chegada, documentação, inspeção, entrada no pátio, consulta (B5)
+      invariantes.py      confirmar_se_consistente: confere e só então confirma a transação
       repositorios.py     Protocols dos repositórios (sem SQLAlchemy)
       unidade_de_trabalho.py  Protocol da UnidadeDeTrabalho e da fábrica
       erros.py            ErroDePersistencia e derivados, ErroDeUso
@@ -118,7 +203,9 @@ server/
       uow.py              UnidadeDeTrabalhoSqlAlchemy e criar_fabrica_de_uow
       traducao_de_erros.py  restrição do PostgreSQL → erro de persistência
       migrations/         Alembic (0001_esquema_inicial)
-    api/v1/               rotas, esquemas, dependências      (hoje: /health)
+    api/v1/               rotas, esquemas, dependências      (/health e /operations, B5)
+      erros.py            erro de domínio/persistência → HTTP
+      esquemas_operacao.py  corpos de entrada e resposta (separados do domínio e do ORM)
   tests/
     unit/                 config, tempo, domínio, regra de dependência entre camadas
     api/                  rotas via TestClient
@@ -138,14 +225,15 @@ O domínio não importa FastAPI, Pydantic nem SQLAlchemy. O teste
 | `LOG_LEVEL` | `INFO` | nível de log (stdout) |
 | `TERMINAL_TZ` | `America/Sao_Paulo` | fuso que define "hoje" nos relatórios; os instantes são guardados em UTC |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | origens do Front-End, separadas por vírgula |
-| `DATABASE_URL` | *(vazio)* | PostgreSQL (`postgresql+psycopg://...`), usado pelo Alembic; a B4 só recebe a URL como argumento de `criar_engine` (a leitura pela aplicação entra com a API, B5+); sem padrão, de propósito |
+| `DATABASE_URL` | *(vazio)* | PostgreSQL (`postgresql+psycopg://...`), usada pelo Alembic e, desde a B5, pela aplicação (`lifespan` de `create_app`); sem padrão, de propósito |
+| `AUTH_SECRET_KEY` | *(vazio)* | chave de assinatura dos tokens (≥ 32 caracteres); sem ela as rotas protegidas respondem 503 |
 | `TEST_DATABASE_URL` | *(vazio)* | só para os testes de banco: servidor onde criar bancos descartáveis; sem ela, são pulados |
 
 ## Convenções
 
 - Rotas sob `/api/v1`; OpenAPI em `/api/v1/openapi.json`.
 - Instantes sempre com fuso (`datetime` *aware*, UTC). `app/core/tempo.py` traz o relógio
-  injetável e `exigir_com_fuso`; a política para datas sem fuso vindas da API será aplicada na B5.
+  injetável e `exigir_com_fuso`; a API não aceita instante vindo do cliente na B5 (quem decide a hora é o relógio do servidor).
 - Datas no banco: `TIMESTAMPTZ`, sempre via `InstanteUTC` (recusa `datetime` sem fuso; devolve UTC).
 - Enums do banco: tipos nativos, gravados pelo **nome** do membro (`FRAGIL`); a API continua
   usando os valores do domínio (`"frágil"`).

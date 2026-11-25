@@ -12,33 +12,41 @@ from tests.integration.cenario import aceita, violacao
 
 
 class TestPlaca:
+    CHECK = "ck_caminhao_placa_canonica"
+
     def test_placa_e_unica(self, c, sessao):
         c.caminhao(placa="ABC1D23")
         nome = violacao(sessao, lambda: c.caminhao(placa="ABC1D23"))
         assert nome == "uq_caminhao_placa"
 
     @pytest.mark.parametrize(
-        "bruta", ["abc1d23", "ABC1D23 ", " ABC1D23", "", "   ", "ABC1D23\t", "\nABC1D23"]
+        "bruta",
+        ["abc1d23", "ABC1D23 ", " ABC1D23", "", "   ", "ABC1D23\t", "\nABC1D23", "ABC-1D23"]
+        + ["ABC 1D23", "ABC.1D23", "1234567", "ABCDEFG", "AB1", "ABC123456"],
     )
     def test_o_banco_recusa_placa_que_o_dominio_nao_entregaria(self, c, sessao, bruta):
-        """Minúsculas, espaços nas pontas e vazio nunca saem do domínio (``normalizar_placa``)."""
-        assert violacao(sessao, lambda: c.caminhao(placa=bruta)) == "ck_caminhao_placa_normalizada"
+        """Minúsculas, separadores, vazio, só letras/só dígitos e tamanho absurdo nunca saem do
+        domínio (``normalizar_placa``); o banco repete a regra."""
+        assert violacao(sessao, lambda: c.caminhao(placa=bruta)) == self.CHECK
 
-    @pytest.mark.parametrize("bruta", ["  abc1d23 ", "ABC-1D23", "abc 1d23", "XYZ9999", "ab-12"])
+    @pytest.mark.parametrize(
+        "bruta", ["  abc1d23 ", "ABC-1D23", "abc 1d23", "XYZ9999", "ab-123", "ABCD1234", "AB123"]
+    )
     def test_tudo_que_o_dominio_normaliza_o_banco_aceita(self, c, sessao, bruta):
+        """Padrão antigo, Mercosul e variações de 5 a 8 caracteres: nenhum formato legítimo é
+        recusado pelo banco se o domínio o aceita."""
         aceita(sessao, lambda: c.caminhao(placa=normalizar_placa(bruta)))
 
     def test_o_dominio_e_o_banco_concordam_sobre_placa_vazia(self, c, sessao):
         with pytest.raises(ErroDeValidacao):
             normalizar_placa("  ")
-        assert violacao(sessao, lambda: c.caminhao(placa="")) == "ck_caminhao_placa_normalizada"
+        assert violacao(sessao, lambda: c.caminhao(placa="")) == self.CHECK
 
-    def test_b13_formatos_diferentes_continuam_sendo_placas_diferentes(self, c, sessao):
-        """DECISÃO B-13 EM ABERTO: o banco NÃO reescreve o formato. Se a decisão for tratar
-        ``ABC1D23`` e ``ABC-1D23`` como o mesmo caminhão, muda ``normalizar_placa`` (e uma
-        migração de dados). Este teste documenta o comportamento atual, não uma regra desejada."""
+    def test_b13_grafias_da_mesma_placa_viram_um_so_caminhao(self, c, sessao):
+        """B-13 (altera a D7.2): com a forma canônica, ``abc-1d23`` e ``ABC1D23`` colidem."""
         c.caminhao(placa=normalizar_placa("abc1d23"))
-        aceita(sessao, lambda: c.caminhao(placa=normalizar_placa("abc-1d23")))
+        nome = violacao(sessao, lambda: c.caminhao(placa=normalizar_placa("abc-1d23")))
+        assert nome == "uq_caminhao_placa"
 
 
 class TestTextosObrigatorios:
@@ -49,22 +57,72 @@ class TestTextosObrigatorios:
             == "ck_transportadora_nome_preenchido"
         )
 
-    @pytest.mark.parametrize("dados", [("", "123"), ("Ana", ""), ("  ", "123"), ("Ana", "  ")])
-    def test_motorista_exige_nome_e_documento(self, sessao, dados):
-        nome, documento = dados
+    @pytest.mark.parametrize(
+        ("nome", "documento", "restricao"),
+        [
+            ("", "123", "ck_motorista_nome_preenchido"),
+            ("  ", "123", "ck_motorista_nome_preenchido"),
+            ("Ana", "", "ck_motorista_documento_canonico"),
+            ("Ana", "  ", "ck_motorista_documento_canonico"),
+        ],
+    )
+    def test_motorista_exige_nome_e_documento(self, sessao, nome, documento, restricao):
+        recusa = violacao(
+            sessao, lambda: sessao.add(MotoristaModelo(nome=nome, documento=documento))
+        )
+        assert recusa == restricao
+
+    def test_documento_de_motorista_e_unico(self, c, sessao):
+        """D4-M: o documento identifica o motorista; o nome nunca."""
+        c.motorista(documento="12345678900")
         assert (
-            violacao(sessao, lambda: sessao.add(MotoristaModelo(nome=nome, documento=documento)))
-            == "ck_motorista_dados_preenchidos"
+            violacao(sessao, lambda: c.motorista(documento="12345678900"))
+            == "uq_motorista_documento"
         )
 
-    def test_nao_ha_unicidade_de_documento_de_motorista(self, c, sessao):
-        """Buscar-ou-criar motorista não foi decidido (só D7.2, que é do caminhão)."""
-        c.motorista(documento="123")
-        aceita(sessao, lambda: c.motorista(documento="123"))
+    def test_motoristas_com_o_mesmo_nome_e_documentos_diferentes_convivem(self, c, sessao):
+        c.motorista(nome="João Silva", documento="111")
+        aceita(sessao, lambda: c.motorista(nome="João Silva", documento="222"))
 
-    def test_nao_ha_unicidade_de_nome_de_transportadora(self, c, sessao):
+    @pytest.mark.parametrize("documento", ["123.456.789-00", "abc123", "12 34", "12-34", "é1"])
+    def test_o_banco_recusa_documento_fora_da_forma_canonica(self, c, sessao, documento):
+        assert (
+            violacao(sessao, lambda: c.motorista(documento=documento))
+            == "ck_motorista_documento_canonico"
+        )
+
+    @pytest.mark.parametrize("outra_grafia", ["rota", " ROTA ", "Rota  ", "rOtA"])
+    def test_nome_de_transportadora_e_unico_sem_distinguir_grafia(self, c, sessao, outra_grafia):
         c.transportadora(nome="Rota")
-        aceita(sessao, lambda: c.transportadora(nome="Rota"))
+        assert (
+            violacao(sessao, lambda: c.transportadora(nome=outra_grafia))
+            == "uq_transportadora_nome_normalizado"
+        )
+
+    def test_espacos_internos_repetidos_nao_criam_outra_transportadora(self, c, sessao):
+        c.transportadora(nome="Rota Norte Ltda")
+        nome = violacao(sessao, lambda: c.transportadora(nome="rota   norte  ltda"))
+        assert nome == "uq_transportadora_nome_normalizado"
+
+    def test_transportadoras_de_nomes_diferentes_convivem(self, c, sessao):
+        c.transportadora(nome="Rota Norte")
+        aceita(sessao, lambda: c.transportadora(nome="Rota Sul 2"))
+
+
+class TestCodigoDeRecurso:
+    """D8: o código da vaga e o da doca identificam o recurso para quem opera o pátio."""
+
+    def test_codigo_de_vaga_e_unico_sem_distinguir_grafia(self, c, sessao):
+        c.vaga(codigo="P-01")
+        assert violacao(sessao, lambda: c.vaga(codigo=" p-01")) == "uq_vaga_codigo_normalizado"
+
+    def test_codigo_de_doca_e_unico_sem_distinguir_grafia(self, c, sessao):
+        c.doca(codigo="D-01")
+        assert violacao(sessao, lambda: c.doca(codigo="d-01 ")) == "uq_doca_codigo_normalizado"
+
+    def test_vaga_e_doca_podem_ter_o_mesmo_codigo(self, c, sessao):
+        c.vaga(codigo="X-1")
+        aceita(sessao, lambda: c.doca(codigo="X-1"))
 
 
 class TestIntegridadeReferencial:

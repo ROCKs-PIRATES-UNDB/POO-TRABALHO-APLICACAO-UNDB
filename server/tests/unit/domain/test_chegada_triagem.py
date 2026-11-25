@@ -7,7 +7,7 @@ import pytest
 from app.domain.erros import ErroDeDominio, ErroDeValidacao
 from app.domain.tipos import EstadoCaminhao as E
 from app.domain.tipos import EstadoOcorrencia, TipoEvento, TipoOcorrencia, TipoOperacao
-from tests.unit.domain.fabrica import T0
+from tests.unit.domain.fabrica import T0, corromper
 
 
 class TestChegada:
@@ -53,7 +53,20 @@ class TestDocumentacao:
         operacao = t.chegar(documentacao_regular=False)
         assert t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(1)) is None
         assert operacao.estado is E.AGUARDANDO_ENTRADA and operacao.documentacao_regular
-        assert t.eventos(operacao) == ["CHEGADA", "MUDANCA_ESTADO"]
+        assert t.eventos(operacao) == ["CHEGADA", "DOCUMENTACAO", "MUDANCA_ESTADO"]
+
+    def test_regular_com_inspecao_obrigatoria_vai_para_a_inspecao_e_nao_para_a_entrada(self, t):
+        """D1: a documentação regular não é atalho em torno da inspeção obrigatória."""
+        operacao = t.chegar(documentacao_regular=False, exige_inspecao=True)
+        t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(1))
+        assert operacao.estado is E.AGUARDANDO_INSPECAO and operacao.inspecao_pendente
+
+    def test_regular_com_inspecao_ja_aprovada_vai_para_a_entrada(self, t):
+        operacao = t.chegar(exige_inspecao=True)
+        t.triagem.registrar_inspecao(operacao, "ok", True, t.inspetor, t.ctx(1))
+        corromper(operacao, estado=E.AGUARDANDO_DOCUMENTACAO)  # reabre a triagem só para o teste
+        t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(2))
+        assert operacao.estado is E.AGUARDANDO_ENTRADA and not operacao.inspecao_pendente
 
     def test_irregular_abre_ocorrencia_e_mantem_a_etapa(self, t):
         operacao = t.chegar(documentacao_regular=False)
@@ -63,7 +76,7 @@ class TestDocumentacao:
         assert ocorrencia.descricao == "Documentação irregular na chegada."
         assert ocorrencia.estado is EstadoOcorrencia.ABERTA
         assert ocorrencia.operacao_id == operacao.id
-        assert t.eventos(operacao) == ["CHEGADA", "OCORRENCIA"]
+        assert t.eventos(operacao) == ["CHEGADA", "DOCUMENTACAO", "OCORRENCIA"]
 
     @pytest.mark.parametrize(
         "estado", [E.AGUARDANDO_INSPECAO, E.AGUARDANDO_ENTRADA, E.NO_PATIO, E.FINALIZADO]
@@ -75,12 +88,30 @@ class TestDocumentacao:
         )
         assert erro.mensagem == "Documentação só pode ser validada na triagem."
 
-    def test_irregular_repetida_gera_uma_ocorrencia_por_tentativa(self, t):
-        """B-04: comportamento do original e do Front, mantido e registrado como pendente."""
+    def test_irregular_repetida_reaproveita_a_ocorrencia_aberta_e_registra_cada_tentativa(self, t):
+        """D2 (substitui o B-04): o mesmo problema não resolvido não gera ocorrência duplicada, mas
+        cada verificação fica no histórico (append-only)."""
         operacao = t.chegar(documentacao_regular=False)
-        for _ in range(2):
-            t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
-        assert len(operacao.ocorrencias) == 2
+        primeira = t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
+        segunda = t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(2))
+        assert segunda is primeira and len(operacao.ocorrencias) == 1
+        assert t.eventos(operacao).count("DOCUMENTACAO") == 2
+        assert t.eventos(operacao).count("OCORRENCIA") == 1
+
+    def test_depois_de_resolvida_uma_nova_irregularidade_abre_outra_ocorrencia(self, t):
+        operacao = t.chegar(documentacao_regular=False)
+        primeira = t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
+        operacao.resolver_ocorrencia(primeira.id, t.ctx(2), t.supervisor.id)
+        segunda = t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(3))
+        assert segunda is not primeira and len(operacao.ocorrencias) == 2
+
+    def test_observacao_da_verificacao_vai_para_o_historico(self, t):
+        operacao = t.chegar(documentacao_regular=False)
+        t.triagem.validar_documentacao(
+            operacao, False, t.recepcao, t.ctx(1), observacao="  Falta o CT-e  "
+        )
+        textos = [e.descricao for e in operacao.historico if e.tipo is TipoEvento.DOCUMENTACAO]
+        assert textos == ["Documentação verificada: irregular: Falta o CT-e"]
 
 
 class TestInspecao:
@@ -93,18 +124,30 @@ class TestInspecao:
         assert operacao.inspecoes == (inspecao,)
         assert t.eventos(operacao) == ["CHEGADA", "INSPECAO", "MUDANCA_ESTADO"]
 
-    def test_reprovada_volta_para_documentacao(self, t):
+    def test_reprovada_permanece_em_inspecao_e_nao_libera_a_entrada(self, t):
+        """D1: reprovação não é irregularidade documental; fica registrada e bloqueia a entrada."""
         operacao = t.chegar(exige_inspecao=True)
         inspecao = t.triagem.registrar_inspecao(
             operacao, "Lacre violado", False, t.inspetor, t.ctx(2)
         )
-        assert operacao.estado is E.AGUARDANDO_DOCUMENTACAO and not inspecao.aprovado
+        assert operacao.estado is E.AGUARDANDO_INSPECAO and not inspecao.aprovado
+        assert operacao.inspecao_pendente and not operacao.ocorrencias
+        assert t.eventos(operacao) == ["CHEGADA", "INSPECAO"]
+        erro = t.exigir_recusa_sem_efeito(lambda: operacao.verificar_liberada_para_entrada())
+        assert "liberada para entrada" in erro.mensagem
 
-    def test_depois_de_reprovada_a_documentacao_regular_libera_a_entrada(self, t):
+    def test_reinspecao_aprovada_depois_da_reprovada_libera_a_entrada(self, t):
         operacao = t.chegar(exige_inspecao=True)
         t.triagem.registrar_inspecao(operacao, "Reprovada", False, t.inspetor, t.ctx(2))
-        t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(3))
-        assert operacao.estado is E.AGUARDANDO_ENTRADA
+        t.triagem.registrar_inspecao(operacao, "Corrigido", True, t.inspetor, t.ctx(3))
+        assert operacao.estado is E.AGUARDANDO_ENTRADA and not operacao.inspecao_pendente
+        assert [i.aprovado for i in operacao.inspecoes] == [False, True]  # histórico preservado
+
+    def test_a_reprovacao_guarda_o_responsavel(self, t):
+        operacao = t.chegar(exige_inspecao=True)
+        inspecao = t.triagem.registrar_inspecao(operacao, "Reprovada", False, t.inspetor, t.ctx(2))
+        assert inspecao.responsavel_id == t.inspetor.id
+        assert operacao.historico[-1].responsavel_id == t.inspetor.id
 
     @pytest.mark.parametrize("resultado", ["", "   ", None])
     def test_resultado_e_obrigatorio_e_nada_muda(self, t, resultado):

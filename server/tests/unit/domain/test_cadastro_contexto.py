@@ -35,11 +35,22 @@ class TestCaminhao:
         with pytest.raises(ErroDeValidacao):
             _caminhao(placa)
 
-    def test_placa_so_perde_espacos_das_pontas_e_ganha_maiusculas(self):
-        """Decisão B-13 em aberto: o formato NÃO é reescrito (o hífen continua diferenciando)."""
-        assert normalizar_placa(" abc-1d23\t") == "ABC-1D23"
-        assert normalizar_placa("abc1d23") == "ABC1D23"
-        assert normalizar_placa("abc1d23") != normalizar_placa("abc-1d23")
+    def test_placa_tem_forma_canonica_sem_separadores(self):
+        """B-13 (altera a D7.2, documentado): maiúsculas e sem espaço, hífen, ponto ou sublinhado,
+        de modo que ``abc-1d23`` e ``ABC1D23`` são a MESMA placa."""
+        assert normalizar_placa(" abc-1d23\t") == "ABC1D23"
+        assert normalizar_placa("abc1d23") == normalizar_placa("abc-1d23") == "ABC1D23"
+        assert normalizar_placa("abc 1234") == normalizar_placa("ABC-1234") == "ABC1234"
+
+    @pytest.mark.parametrize("placa", ["ABC-1234", "ABC1D23", "abc.1d23", "AB12345", "ABCD12"])
+    def test_formatos_legitimos_sao_aceitos(self, placa):
+        """Padrão antigo, Mercosul e variações estrangeiras de 5 a 8 caracteres."""
+        assert normalizar_placa(placa) == placa.replace("-", "").replace(".", "").upper()
+
+    @pytest.mark.parametrize("placa", ["1234567", "ABCDEFG", "AB-1", "ABC123456", "ABC@123"])
+    def test_placas_sem_letra_ou_sem_digito_ou_de_tamanho_absurdo_sao_recusadas(self, placa):
+        with pytest.raises(ErroDeValidacao, match="Placa inválida"):
+            normalizar_placa(placa)
 
     def test_o_caminhao_nao_guarda_motorista(self):
         """D7.1: o motorista é da operação."""

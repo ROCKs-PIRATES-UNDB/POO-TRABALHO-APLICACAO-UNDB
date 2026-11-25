@@ -168,6 +168,8 @@ def test_fluxo_completo_com_inspecao_e_interrupcao(t):
     operacao = t.chegar(documentacao_regular=False, exige_inspecao=True)
     t.triagem.validar_documentacao(operacao, False, t.recepcao, t.ctx(1))
     t.triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(2))
+    assert operacao.estado is E.AGUARDANDO_INSPECAO  # D1: documentação regular não pula a inspeção
+    t.triagem.registrar_inspecao(operacao, "Sem avarias", True, t.inspetor, t.ctx(2.5))
     assert operacao.estado is E.AGUARDANDO_ENTRADA
     t.servico.autorizar_entrada(operacao, t.vaga_comum.id, t.recepcao, t.ctx(3))
     t.servico.iniciar_operacao(operacao, t.operador, t.ctx(4))

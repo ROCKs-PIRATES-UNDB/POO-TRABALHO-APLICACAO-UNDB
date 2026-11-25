@@ -19,6 +19,9 @@ Invariantes, de acordo com o fluxo:
 - Equipamento ocupado é compatível com a carga e o tipo; doca ocupada, com o tipo da operação.
 - Interrupção aberta só existe em ``AGUARDANDO_RECURSO``; no máximo uma por operação.
 - ``EM_OPERACAO`` tem ``iniciada_em``; ``cancelada`` tem motivo.
+- Inspeção obrigatória (D1): operação que exige inspeção e está no pátio ou além (``NO_PATIO``,
+  ``AGUARDANDO_RECURSO``, ``EM_OPERACAO``) tem a inspeção mais recente aprovada. Cancelamento
+  leva a ``AGUARDANDO_LIBERACAO`` sem exigir inspeção.
 """
 
 from __future__ import annotations
@@ -36,6 +39,10 @@ from app.domain.fluxo import RECURSOS_POR_ESTADO
 from app.domain.operacao import Operacao
 from app.domain.recursos import Doca, Equipamento, Recursos, Vaga
 from app.domain.tipos import EstadoCaminhao, EstadoRecurso
+
+_ESTADOS_PARA_ALEM_DA_ENTRADA = frozenset(
+    {EstadoCaminhao.NO_PATIO, EstadoCaminhao.AGUARDANDO_RECURSO, EstadoCaminhao.EM_OPERACAO}
+)
 
 
 @dataclass(frozen=True)
@@ -101,6 +108,14 @@ def _violacoes_da_operacao(op: Operacao, recursos: Recursos) -> list[Violacao]:
     if op.estado is EstadoCaminhao.EM_OPERACAO and op.iniciada_em is None:
         achadas.append(
             Violacao("INICIO_AUSENTE", f"{placa} em operação sem data de início.", op.id)
+        )
+    if op.estado in _ESTADOS_PARA_ALEM_DA_ENTRADA and op.inspecao_pendente:
+        achadas.append(
+            Violacao(
+                "INSPECAO_OBRIGATORIA_NAO_APROVADA",
+                f"{placa} em {estado} exige inspeção aprovada.",
+                op.id,
+            )
         )
     if op.cancelada and not (op.motivo_cancelamento or "").strip():
         achadas.append(Violacao("CANCELAMENTO_SEM_MOTIVO", f"{placa} cancelada sem motivo.", op.id))

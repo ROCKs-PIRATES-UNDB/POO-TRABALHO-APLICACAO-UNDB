@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,6 +48,12 @@ class AreaModelo(Base):
 
 class VagaModelo(Base):
     __tablename__ = "vaga"
+    # O código identifica a vaga para quem opera: único, sem distinguir maiúsculas nem espaços nas
+    # pontas (``V-01`` e `` v-01`` são a mesma vaga).
+    __table_args__ = (
+        CheckConstraint("codigo ~ '\\S'", name="codigo_preenchido"),
+        Index("uq_vaga_codigo_normalizado", text("upper(btrim(codigo))"), unique=True),
+    )
 
     id: Mapped[UUID] = pk_uuid()
     codigo: Mapped[str]
@@ -65,6 +71,10 @@ class VagaModelo(Base):
 
 class DocaModelo(Base):
     __tablename__ = "doca"
+    __table_args__ = (
+        CheckConstraint("codigo ~ '\\S'", name="codigo_preenchido"),
+        Index("uq_doca_codigo_normalizado", text("upper(btrim(codigo))"), unique=True),
+    )
 
     id: Mapped[UUID] = pk_uuid()
     codigo: Mapped[str]

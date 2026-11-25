@@ -1,0 +1,88 @@
+# Contrato da API v1 para o Front-end (autenticação e execução)
+
+Documento de integração. O contrato completo e atual é o OpenAPI gerado pela própria API
+(`/api/v1/openapi.json`; uma cópia versionada está em `docs/openapi-v1.json`). Este texto só reúne o que
+**muda** para o Front e o que ele precisa fazer. Nada aqui altera o Front: é o que ele deve
+implementar quando for integrar.
+
+## 1. Login e sessão (D5-R)
+
+1. `POST /api/v1/auth/login` com `{"login": "...", "senha": "..."}`.
+   - 200: `{access_token, token_type: "bearer", expires_in, expires_at, usuario: {id, nome, funcao, habilitacoes, permissoes[]}}`.
+   - 401 `NAO_AUTENTICADO` ("Login ou senha inválidos."): mensagem única para login inexistente, senha errada, conta bloqueada por tentativas e funcionário inativo. Não dá para o Front distinguir (de propósito).
+   - 422: corpo inválido. 503 `AUTENTICACAO_NAO_CONFIGURADA`: servidor sem chave de assinatura.
+2. Enviar `Authorization: Bearer <access_token>` em **todas** as chamadas, exceto `GET /health` e `POST /auth/login`.
+3. `GET /auth/me` devolve o usuário e as `permissoes` (nomes das ações que a função pode executar). Use para mostrar/esconder botões. A decisão final é do servidor (403).
+4. 401 em qualquer rota (token ausente, malformado, vencido, de senha trocada ou de funcionário desativado): descartar o token e voltar ao login. O token vale `expires_in` segundos (padrão 8 h); não há refresh token (decisão: relogar).
+5. 403 `PERMISSAO_NEGADA`: autenticado, mas a função não pode a ação (ou o funcionário está inativo). Mensagem pronta para exibir.
+6. `POST /auth/change-password` `{senha_atual, nova_senha}` devolve **uma sessão nova** (os tokens antigos morrem). Senha atual errada = 422 (e não 401, para o Front não confundir com sessão expirada). Política da senha: 12 a 128 caracteres, diferente do login.
+7. Bloqueio: 5 senhas erradas seguidas bloqueiam o login por 15 min (configurável). Ainda assim a resposta é o 401 genérico.
+8. CORS: o cabeçalho `Authorization` é permitido para as origens configuradas.
+
+## 2. O que deixou de ser enviado
+
+- **`responsavel_id` não existe mais em nenhum corpo.** O responsável é a pessoa autenticada. Quem enviar o campo recebe 422 (campo desconhecido).
+- As respostas continuam trazendo `responsavel_id` nos eventos, inspeções e ocorrências (quem fez).
+
+## 3. Funções e permissões (D4-P, aplicadas no servidor)
+
+| Ação | Funções |
+|---|---|
+| registrar_chegada, validar_documentacao, autorizar_entrada, cancelar, liberar_caminhao | RECEPCAO, SUPERVISOR, ADMINISTRADOR |
+| registrar_inspecao | INSPETOR, SUPERVISOR, ADMINISTRADOR |
+| iniciar_operacao (inclui retomar e `GET .../allocation-preview`) | **somente OPERADOR** |
+| interromper, finalizar_operacao | OPERADOR, SUPERVISOR, ADMINISTRADOR |
+| registrar_ocorrencia | todas |
+| resolver_ocorrencia, alterar_manutencao, alterar_interdicao | SUPERVISOR, ADMINISTRADOR |
+| gerenciar_funcionarios | ADMINISTRADOR |
+
+Iniciar (ou retomar) uma operação é **só do OPERADOR** (RF03: "nem todo funcionário pode executar
+qualquer operação"). SUPERVISOR e ADMINISTRADOR recebem **403** `PERMISSAO_NEGADA` em `/start` e em
+`/allocation-preview`, e a operação não muda. Um OPERADOR sem habilitação para o tipo (carga ou
+descarga) recebe **409** `REGRA_VIOLADA`. Regra para o Front: **403 = falta de permissão da função**
+(esconda a ação); **409 = conflito de estado ou de regra** (mostre a mensagem). A lista
+`permissoes` de `/auth/me` e do login é exatamente a matriz acima (testado por função): só quem tem
+`iniciar_operacao` na lista deve ver o botão "Iniciar/Retomar". A habilitação por tipo não aparece
+em `permissoes`; ela só é conferida pelo servidor.
+
+## 4. Mudanças em respostas existentes
+
+- `OperacaoResposta` ganhou `transportadora` (a **desta viagem**, D3-T; pode diferir da do cadastro do caminhão em `caminhao.transportadora`), `doca` e `equipamento` (`null` fora da execução).
+- `POST /operations` (chegada) ganhou `motorista_ja_cadastrado` (D4-M: motorista reaproveitado pelo documento; o nome enviado agora **não** substitui o gravado) e `transportadora_difere_do_cadastro`.
+- `documento` do motorista e `placa` são normalizados (D4-M, B-13): placa em maiúsculas sem espaço, ponto, sublinhado ou hífen; documento só com letras e dígitos. A resposta traz a forma canônica.
+- `POST /operations/{id}/documentation` aceita `observacao` (D2). Reprovação de inspeção mantém a operação em `AGUARDANDO_INSPECAO` (D1).
+- Novo tipo de ocorrência `CAMINHAO_COM_PROBLEMA` (D3-O): só registro, não muda estado nem bloqueia etapa.
+- `AGUARDANDO_LIBERACAO` continua sendo operação **ativa** (o caminhão ainda está no terminal); só `release` a leva a `FINALIZADO`. Nesse estado `vaga`, `doca` e `equipamento` já são `null`.
+
+## 5. Rotas novas
+
+| Rota | Quem | Observação |
+|---|---|---|
+| `POST /operations/{id}/start` | operador habilitado | 200 sempre que o pedido é válido; `iniciada=false` + `faltando[]` quando ficou `AGUARDANDO_RECURSO` |
+| `GET /operations/{id}/allocation-preview` | operador | o que seria reservado, sem reservar |
+| `POST /operations/{id}/interrupt` | operador+ | `{descricao, equipamento_quebrado?, severidade?, impacto?}` |
+| `POST /operations/{id}/cancel` | recepção+ | `{motivo}`; em `EM_OPERACAO` é 409 ("interrompa antes") |
+| `POST /operations/{id}/finish` | operador+ | vai a `AGUARDANDO_LIBERACAO` e devolve os recursos |
+| `POST /operations/{id}/release` | recepção+ | `AGUARDANDO_LIBERACAO -> FINALIZADO` |
+| `POST /operations/{id}/occurrences` | todas | ocorrência avulsa (201) |
+| `POST /operations/{id}/occurrences/{oid}/resolve` | supervisão+ | |
+| `GET /operations?estado=...` | todas | ativas por padrão; `estado` repetível |
+| `GET /resources` | todas | áreas, vagas, docas, equipamentos com estado e `operacao_id` |
+| `PUT /resources/{vaga|doca|equipment}/{id}/maintenance` | supervisão+ | `{em_manutencao}` |
+| `PUT /areas/{id}/interdiction` | supervisão+ | `{interditada, motivo?}` |
+| `GET /queue` | todas | fila ordenada com `fatores` (explicação da pontuação) |
+| `GET /dashboard` | todas | contagens por estado, recursos, ocorrências abertas |
+| `GET /reports/summary?de=&ate=` | todas | período `[de, ate)` com fuso, no máximo 366 dias |
+| `/employees` (lista, cria, consulta, PATCH, `/access`, `/reset-password`) | ADMINISTRADOR | |
+
+Valores de enumeração são os do domínio: `tipo` da operação e `habilitacoes` em minúsculas
+(`carga`, `descarga`), características como `frágil`/`prioritária`, severidade e impacto em
+minúsculas, função em maiúsculas, `recurso_tipo` em `vaga`, `doca`, `equipment`.
+
+## 6. Formato de erro (inalterado)
+
+`{"codigo": "...", "detail": "mensagem para pessoas"}`. Erros de validação (422 do corpo) vêm como
+`{"detail": [{type, loc, msg}]}` e **nunca** repetem o valor enviado (senhas não vazam em resposta).
+Códigos: `NAO_AUTENTICADO` 401, `PERMISSAO_NEGADA` 403, `NAO_ENCONTRADO` 404, `DADO_INVALIDO` 422,
+`REGRA_VIOLADA` e `CONFLITO_DE_CONCORRENCIA` 409, `BANCO_NAO_CONFIGURADO` e
+`AUTENTICACAO_NAO_CONFIGURADA` 503.

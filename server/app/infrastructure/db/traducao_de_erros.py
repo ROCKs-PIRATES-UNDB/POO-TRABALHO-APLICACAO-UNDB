@@ -24,11 +24,15 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.application.erros import (
+    CodigoDeRecursoJaCadastrado,
     ConflitoDeConcorrencia,
     ConflitoDeVersao,
     ErroDePersistencia,
     HistoricoImutavel,
     InterrupcaoJaAberta,
+    LoginJaCadastrado,
+    MotoristaJaCadastrado,
+    OcorrenciaAbertaDuplicada,
     OperacaoAtivaJaExiste,
     OperacaoJaPossuiRecurso,
     PlacaJaCadastrada,
@@ -37,6 +41,7 @@ from app.application.erros import (
     RecursoOcupado,
     ReferenciaInexistente,
     RegistroDuplicado,
+    TransportadoraJaCadastrada,
     ViolacaoDeIntegridade,
 )
 
@@ -53,6 +58,27 @@ _CONCORRENCIA = {_SERIALIZACAO, _DEADLOCK, _TRAVA_INDISPONIVEL}
 ESPECIFICAS: dict[str, tuple[type[ErroDePersistencia], str]] = {
     # unicidade (índices únicos da B3)
     "uq_caminhao_placa": (PlacaJaCadastrada, "Já existe um caminhão cadastrado com esta placa."),
+    "uq_transportadora_nome_normalizado": (
+        TransportadoraJaCadastrada,
+        "Já existe uma transportadora cadastrada com este nome.",
+    ),
+    "uq_motorista_documento": (
+        MotoristaJaCadastrado,
+        "Já existe um motorista cadastrado com este documento.",
+    ),
+    "uq_vaga_codigo_normalizado": (
+        CodigoDeRecursoJaCadastrado,
+        "Já existe uma vaga com este código.",
+    ),
+    "uq_doca_codigo_normalizado": (
+        CodigoDeRecursoJaCadastrado,
+        "Já existe uma doca com este código.",
+    ),
+    "uq_credencial_login": (LoginJaCadastrado, "Este login já está em uso."),
+    "uq_ocorrencia_documentacao_aberta": (
+        OcorrenciaAbertaDuplicada,
+        "Já existe uma ocorrência de documentação irregular aberta para esta operação.",
+    ),
     "uq_operacao_ativa_por_caminhao": (
         OperacaoAtivaJaExiste,
         "Este caminhão já tem uma operação em andamento.",

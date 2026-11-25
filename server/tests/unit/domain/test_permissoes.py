@@ -8,20 +8,34 @@ import re
 import pytest
 
 from app.domain import permissoes
+from app.domain.cadastro import Funcionario
 from app.domain.erros import ErroDePermissao
 from app.domain.permissoes import (
     ALTERAR_INTERDICAO,
     ALTERAR_MANUTENCAO,
+    AUTORIZAR_ENTRADA,
+    CANCELAR,
+    FINALIZAR_OPERACAO,
+    GERENCIAR_FUNCIONARIOS,
+    INICIAR_OPERACAO,
+    INTERROMPER,
+    LIBERAR_CAMINHAO,
     POLITICA_VIGENTE,
+    REGISTRAR_CHEGADA,
+    REGISTRAR_INSPECAO,
+    REGISTRAR_OCORRENCIA,
     RESOLVER_OCORRENCIA,
     SUPERVISAO,
+    VALIDAR_DOCUMENTACAO,
     PoliticaDeFuncoes,
     ServicoComControleDeFuncao,
+    ServicoDeTriagemComControleDeFuncao,
 )
 from app.domain.servico import ServicoDominioTerminal
 from app.domain.tipos import EstadoCaminhao as E
 from app.domain.tipos import FuncaoFuncionario as F
 from app.domain.tipos import TipoRecurso
+from app.domain.triagem import ServicoDeTriagem
 from tests.unit.domain.fabrica import uid
 
 
@@ -34,27 +48,93 @@ def _sem_supervisao(t):
     return [t.recepcao, t.inspetor, t.operador]
 
 
-class TestPoliticaVigente:
-    def test_so_exige_o_que_ja_era_exigido(self):
-        assert set(POLITICA_VIGENTE._exigidas) == {
-            RESOLVER_OCORRENCIA,
-            ALTERAR_MANUTENCAO,
-            ALTERAR_INTERDICAO,
-        }
+REC, INS, OPE, SUP, ADM = F.RECEPCAO, F.INSPETOR, F.OPERADOR, F.SUPERVISOR, F.ADMINISTRADOR
 
-    def test_supervisor_e_administrador_autorizados(self, t):
-        for acao in (RESOLVER_OCORRENCIA, ALTERAR_MANUTENCAO, ALTERAR_INTERDICAO):
-            assert POLITICA_VIGENTE.autoriza(acao, t.supervisor)
-            assert POLITICA_VIGENTE.autoriza(acao, t.administrador)
+# A matriz da D4-P, escrita de novo aqui de propósito: mudar a política sem mudar este teste falha.
+MATRIZ_ESPERADA = {
+    REGISTRAR_CHEGADA: {REC, SUP, ADM},
+    VALIDAR_DOCUMENTACAO: {REC, SUP, ADM},
+    REGISTRAR_INSPECAO: {INS, SUP, ADM},
+    AUTORIZAR_ENTRADA: {REC, SUP, ADM},
+    INICIAR_OPERACAO: {OPE},  # RF03: só o operador inicia
+    INTERROMPER: {OPE, SUP, ADM},
+    FINALIZAR_OPERACAO: {OPE, SUP, ADM},
+    CANCELAR: {REC, SUP, ADM},
+    LIBERAR_CAMINHAO: {REC, SUP, ADM},
+    REGISTRAR_OCORRENCIA: {REC, INS, OPE, SUP, ADM},
+    RESOLVER_OCORRENCIA: {SUP, ADM},
+    ALTERAR_MANUTENCAO: {SUP, ADM},
+    ALTERAR_INTERDICAO: {SUP, ADM},
+    GERENCIAR_FUNCIONARIOS: {ADM},
+}
 
-    def test_demais_funcoes_recusadas(self, t):
-        for acao in (RESOLVER_OCORRENCIA, ALTERAR_MANUTENCAO, ALTERAR_INTERDICAO):
-            for quem in _sem_supervisao(t):
-                assert not POLITICA_VIGENTE.autoriza(acao, quem)
 
-    def test_acao_fora_da_politica_e_livre(self, t):
-        assert POLITICA_VIGENTE.funcoes_de("cancelar") is None
-        assert POLITICA_VIGENTE.autoriza("cancelar", t.recepcao)
+def _funcionario(funcao, ativo=True):
+    return Funcionario(uid(900), "Fulano", funcao, ativo=ativo)
+
+
+class TestMatrizDaD4P:
+    def test_a_politica_e_exatamente_a_matriz_aprovada(self):
+        assert {a: set(f) for a, f in POLITICA_VIGENTE._exigidas.items()} == MATRIZ_ESPERADA
+
+    @pytest.mark.parametrize("acao", sorted(MATRIZ_ESPERADA))
+    @pytest.mark.parametrize("funcao", list(F))
+    def test_cada_funcao_so_faz_o_que_a_matriz_permite(self, acao, funcao):
+        permitido = funcao in MATRIZ_ESPERADA[acao]
+        assert POLITICA_VIGENTE.autoriza(acao, _funcionario(funcao)) is permitido
+        if permitido:
+            POLITICA_VIGENTE.verificar(acao, _funcionario(funcao))
+        else:
+            with pytest.raises(ErroDePermissao):
+                POLITICA_VIGENTE.verificar(acao, _funcionario(funcao))
+
+    @pytest.mark.parametrize("acao", sorted(MATRIZ_ESPERADA))
+    @pytest.mark.parametrize("funcao", list(F))
+    def test_funcionario_inativo_nao_faz_nada(self, acao, funcao):
+        inativo = _funcionario(funcao, ativo=False)
+        assert not POLITICA_VIGENTE.autoriza(acao, inativo)
+        with pytest.raises(ErroDePermissao, match="inativo"):
+            POLITICA_VIGENTE.verificar(acao, inativo)
+
+    @pytest.mark.parametrize("funcao", list(F))
+    def test_acao_fora_da_politica_e_negada_a_todos(self, funcao):
+        """Falha fechada: ação sem linha não é livre."""
+        assert POLITICA_VIGENTE.funcoes_de("acao_inventada") is None
+        assert not POLITICA_VIGENTE.autoriza("acao_inventada", _funcionario(funcao))
+        with pytest.raises(ErroDePermissao):
+            POLITICA_VIGENTE.verificar("acao_inventada", _funcionario(funcao))
+
+    def test_so_a_administracao_gerencia_funcionarios(self):
+        assert POLITICA_VIGENTE.funcoes_de(GERENCIAR_FUNCIONARIOS) == {ADM}
+
+    def test_supervisao_e_administracao_cobrem_tudo_o_que_as_demais_funcoes_fazem(self):
+        # Exceções documentadas: funcionários (só ADM) e iniciar operação (só OPERADOR, RF03).
+        for acao, funcoes in MATRIZ_ESPERADA.items():
+            if acao not in (GERENCIAR_FUNCIONARIOS, INICIAR_OPERACAO):
+                assert SUPERVISAO <= funcoes, acao
+
+    def test_so_o_operador_inicia_operacao(self):
+        assert POLITICA_VIGENTE.funcoes_de(INICIAR_OPERACAO) == {OPE}
+
+    def test_recepcao_inspetor_e_operador_nao_ganham_nada_alem_do_seu_papel(self):
+        assert POLITICA_VIGENTE.acoes_da_funcao(REC) == sorted(
+            [REGISTRAR_CHEGADA, VALIDAR_DOCUMENTACAO, AUTORIZAR_ENTRADA, CANCELAR]
+            + [LIBERAR_CAMINHAO, REGISTRAR_OCORRENCIA]
+        )
+        assert POLITICA_VIGENTE.acoes_da_funcao(INS) == sorted(
+            [REGISTRAR_INSPECAO, REGISTRAR_OCORRENCIA]
+        )
+        assert POLITICA_VIGENTE.acoes_da_funcao(OPE) == sorted(
+            [INICIAR_OPERACAO, INTERROMPER, FINALIZAR_OPERACAO, REGISTRAR_OCORRENCIA]
+        )
+
+    def test_a_mensagem_diz_supervisao_so_quando_a_acao_e_da_supervisao(self):
+        with pytest.raises(ErroDePermissao) as so_supervisao:
+            POLITICA_VIGENTE.verificar(RESOLVER_OCORRENCIA, _funcionario(OPE))
+        assert so_supervisao.value.mensagem == "Ação reservada à supervisão ou administração."
+        with pytest.raises(ErroDePermissao) as outra:
+            POLITICA_VIGENTE.verificar(REGISTRAR_INSPECAO, _funcionario(REC))
+        assert outra.value.mensagem == "Sua função não tem permissão para esta ação."
 
     def test_politica_e_imutavel_por_fora(self):
         with pytest.raises(TypeError):
@@ -99,7 +179,7 @@ class TestProxy:
         with pytest.raises(ErroDePermissao):
             protegido.alterar_manutencao(TipoRecurso.DOCA, uid(999), True, t.recepcao)
 
-    def test_demais_acoes_sao_delegadas_sem_restricao(self, t, protegido):
+    def test_acoes_do_ciclo_de_vida_respeitam_a_funcao_pelo_proxy(self, t, protegido):
         modelo = t.chegar()
         operacao = t.triagem.criar_operacao(
             modelo.caminhao,
@@ -114,10 +194,29 @@ class TestProxy:
         assert protegido.iniciar_operacao(operacao, t.operador, t.ctx(3)).iniciada
         assert protegido.previa_alocacao(operacao).completa
 
-    def test_a_regra_de_inicio_continua_valendo_pelo_proxy(self, t, protegido):
+    def test_quem_nao_opera_nao_inicia_nem_com_a_regra_de_habilitacao_a_favor(self, t, protegido):
+        operacao = t.levar_a(t.chegar(), E.NO_PATIO)
+        for quem in (t.recepcao, t.inspetor, t.supervisor):
+            t.exigir_recusa_sem_efeito(
+                lambda q=quem: protegido.iniciar_operacao(operacao, q, t.ctx(3)), ErroDePermissao
+            )
+        assert operacao.estado is E.NO_PATIO
+
+    def test_supervisor_nao_inicia_pelo_proxy_nem_pelo_dominio_sem_proxy(self, t, protegido):
+        """A matriz (proxy) e o domínio dizem a mesma coisa: iniciar exige a função OPERADOR."""
+        operacao = t.levar_a(t.chegar(), E.NO_PATIO)
+        with pytest.raises(ErroDePermissao):
+            protegido.iniciar_operacao(operacao, t.supervisor, t.ctx(3))
+        t.exigir_recusa_sem_efeito(
+            lambda: t.servico.iniciar_operacao(operacao, t.supervisor, t.ctx(3))
+        )
+        assert operacao.estado is E.NO_PATIO
+
+    def test_a_regra_de_habilitacao_continua_valendo_pelo_proxy(self, t, protegido):
+        """Função certa, habilitação errada: a recusa é a do alocador (RF03), não a da matriz."""
         operacao = t.levar_a(t.chegar(), E.NO_PATIO)
         t.exigir_recusa_sem_efeito(
-            lambda: protegido.iniciar_operacao(operacao, t.recepcao, t.ctx(3))
+            lambda: protegido.iniciar_operacao(operacao, t.operador_so_carga, t.ctx(3))
         )
 
     def test_atributo_inexistente_continua_inexistente(self, protegido):
@@ -154,13 +253,14 @@ class TestInterfaceDoProxy:
             assert "Any" not in str(assinatura), nome
         assert not re.search(r"\bAny\b", inspect.getsource(permissoes))
 
-    def test_a_politica_vigente_nao_ganhou_linhas(self):
-        """O proxy pergunta por toda ação, mas só três têm função exigida (D4 segue aberta)."""
-        assert dict(POLITICA_VIGENTE._exigidas) == {
-            RESOLVER_OCORRENCIA: SUPERVISAO,
-            ALTERAR_MANUTENCAO: SUPERVISAO,
-            ALTERAR_INTERDICAO: SUPERVISAO,
+    def test_toda_acao_do_proxy_tem_linha_na_politica(self):
+        """Ação sem linha é negada; então todo método com responsável precisa de uma."""
+        com_responsavel = {
+            n
+            for n, a in _publicos(ServicoComControleDeFuncao).items()
+            if "responsavel" in a.parameters or "operador" in a.parameters
         }
+        assert com_responsavel <= POLITICA_VIGENTE.acoes, com_responsavel - POLITICA_VIGENTE.acoes
 
     def test_toda_acao_com_responsavel_pergunta_a_politica_com_o_nome_do_metodo(self, t):
         perguntas: list[str] = []
@@ -195,7 +295,7 @@ class TestInterfaceDoProxy:
             ALTERAR_INTERDICAO,
         }
 
-    def test_acao_livre_hoje_passa_a_exigir_so_com_uma_linha_na_politica(self, t):
+    def test_a_politica_injetada_substitui_a_vigente(self, t):
         politica = PoliticaDeFuncoes({"cancelar": {F.SUPERVISOR}})
         proxy = ServicoComControleDeFuncao(t.servico, politica)
         op = t.chegar()
@@ -217,4 +317,78 @@ class TestPoliticaPersonalizada:
         politica = PoliticaDeFuncoes({"cancelar": {F.SUPERVISOR}})
         assert politica.autoriza("cancelar", t.supervisor)
         assert not politica.autoriza("cancelar", t.administrador)
-        assert politica.autoriza("outra", t.recepcao)
+        assert not politica.autoriza("outra", t.recepcao)  # sem linha, negada
+
+
+class TestProxyDaTriagem:
+    @pytest.fixture
+    def triagem(self):
+        return ServicoDeTriagemComControleDeFuncao()
+
+    def test_mesmos_metodos_publicos_e_mesmas_assinaturas_da_triagem(self):
+        doproxy, dotriagem = (
+            _publicos(ServicoDeTriagemComControleDeFuncao),
+            _publicos(ServicoDeTriagem),
+        )
+        assert set(doproxy) == set(dotriagem)
+        assert {n for n in doproxy if doproxy[n] != dotriagem[n]} == set()
+        assert "__getattr__" not in vars(ServicoDeTriagemComControleDeFuncao)
+
+    def test_chegada_so_com_funcao_autorizada(self, t, triagem):
+        modelo = t.chegar()
+        for quem in (t.inspetor, t.operador):
+            with pytest.raises(ErroDePermissao):
+                triagem.criar_operacao(
+                    modelo.caminhao, modelo.motorista, modelo.carga, modelo.tipo, quem, t.ctx(1),
+                    documentacao_regular=True,
+                )  # fmt: skip
+        operacao = triagem.criar_operacao(
+            modelo.caminhao, modelo.motorista, modelo.carga, modelo.tipo, t.recepcao, t.ctx(1),
+            documentacao_regular=True,
+        )  # fmt: skip
+        assert operacao.estado is E.AGUARDANDO_ENTRADA
+
+    def test_documentacao_so_com_funcao_autorizada_e_nada_muda_na_recusa(self, t, triagem):
+        operacao = t.chegar(documentacao_regular=False)
+        for quem in (t.inspetor, t.operador):
+            t.exigir_recusa_sem_efeito(
+                lambda q=quem: triagem.validar_documentacao(operacao, True, q, t.ctx(1)),
+                ErroDePermissao,
+            )
+        triagem.validar_documentacao(operacao, True, t.recepcao, t.ctx(2))
+        assert operacao.estado is E.AGUARDANDO_ENTRADA
+
+    def test_inspecao_so_do_inspetor_ou_da_supervisao(self, t, triagem):
+        operacao = t.chegar(exige_inspecao=True)
+        for quem in (t.recepcao, t.operador):
+            t.exigir_recusa_sem_efeito(
+                lambda q=quem: triagem.registrar_inspecao(operacao, "ok", True, q, t.ctx(1)),
+                ErroDePermissao,
+            )
+        triagem.registrar_inspecao(operacao, "ok", True, t.inspetor, t.ctx(2))
+        assert operacao.estado is E.AGUARDANDO_ENTRADA
+
+    def test_inspetor_inativo_nao_inspeciona(self, t, triagem):
+        operacao = t.chegar(exige_inspecao=True)
+        inativo = Funcionario(t.inspetor.id, t.inspetor.nome, t.inspetor.funcao, ativo=False)
+        t.exigir_recusa_sem_efeito(
+            lambda: triagem.registrar_inspecao(operacao, "ok", True, inativo, t.ctx(1)),
+            ErroDePermissao,
+        )
+
+    def test_a_triagem_pergunta_a_politica_com_os_nomes_das_acoes(self, t):
+        perguntas: list[str] = []
+
+        class Espia(PoliticaDeFuncoes):
+            def verificar(self, acao, funcionario):
+                perguntas.append(acao)
+
+        triagem = ServicoDeTriagemComControleDeFuncao(politica=Espia({}))
+        modelo = t.chegar(exige_inspecao=True, documentacao_regular=False)
+        triagem.criar_operacao(
+            modelo.caminhao, modelo.motorista, modelo.carga, modelo.tipo, t.recepcao, t.ctx(1),
+            documentacao_regular=False, exige_inspecao=True,
+        )  # fmt: skip
+        triagem.validar_documentacao(modelo, True, t.recepcao, t.ctx(2))
+        triagem.registrar_inspecao(modelo, "ok", True, t.inspetor, t.ctx(3))
+        assert perguntas == [REGISTRAR_CHEGADA, VALIDAR_DOCUMENTACAO, REGISTRAR_INSPECAO]

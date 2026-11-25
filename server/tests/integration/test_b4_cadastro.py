@@ -32,7 +32,8 @@ class TestIdaEVolta:
         with fabrica() as uow:
             uow.motoristas.adicionar(m)
             uow.commit()
-        assert consultar(engine, "SELECT documento FROM motorista") == [("123.456.789-00",)]
+        # D4-M: o documento é guardado na forma de comparação (só letras e dígitos).
+        assert consultar(engine, "SELECT documento FROM motorista") == [("12345678900",)]
         with fabrica() as uow:
             assert uow.motoristas.obter(m.id) == m
 
@@ -79,15 +80,16 @@ class TestBuscaPorPlaca:
         with fabrica() as uow:
             assert uow.caminhoes.buscar_por_placa("ZZZ9Z99") is None
 
-    def test_placa_nao_e_reescrita_alem_da_normalizacao(self, fabrica):
-        """B-13 segue aberta: ``ABC-1D23`` e ``ABC1D23`` continuam sendo placas diferentes."""
+    def test_placa_com_e_sem_hifen_e_a_mesma_placa(self, fabrica):
+        """B-13: a placa é guardada na forma canônica; ``ABC-1D23`` e ``ABC1D23`` se encontram."""
         t = _transportadora()
         with fabrica() as uow:
             uow.transportadoras.adicionar(t)
-            uow.caminhoes.adicionar(Caminhao(uuid4(), "ABC-1D23", t))
+            uow.caminhoes.adicionar(Caminhao(uuid4(), "abc-1d23", t))
             uow.commit()
         with fabrica() as uow:
-            assert uow.caminhoes.buscar_por_placa("ABC1D23") is None
+            assert uow.caminhoes.buscar_por_placa("ABC1D23") is not None
+            assert uow.caminhoes.buscar_por_placa(" abc-1d23 ") is not None
 
 
 class TestErros:

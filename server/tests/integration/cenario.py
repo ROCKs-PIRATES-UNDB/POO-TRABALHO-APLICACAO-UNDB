@@ -121,6 +121,7 @@ class Cenario:
             dados["caminhao_id"] = self.caminhao().id
         if "motorista_id" not in dados:
             dados["motorista_id"] = self.motorista().id
+        dados.setdefault("transportadora_id", self._transportadora.id)
         estado = dados["estado"]
         if estado is EstadoCaminhao.EM_OPERACAO:
             dados.setdefault("iniciada_em", T0 + timedelta(minutes=5))

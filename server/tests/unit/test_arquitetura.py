@@ -15,12 +15,27 @@ RAIZ_APP = Path(__file__).resolve().parents[2] / "app"
 # camada -> prefixos de módulo que ela NÃO pode importar
 PROIBIDO = {
     "domain": (
-        "fastapi", "starlette", "pydantic", "sqlalchemy", "alembic", "psycopg",
-        "app.api", "app.application", "app.infrastructure",
+        "fastapi",
+        "starlette",
+        "pydantic",
+        "sqlalchemy",
+        "alembic",
+        "psycopg",
+        "app.api",
+        "app.application",
+        "app.infrastructure",
     ),
     "application": (
-        "fastapi", "starlette", "sqlalchemy", "alembic", "psycopg",
-        "app.api", "app.infrastructure",
+        "fastapi",
+        "starlette",
+        "sqlalchemy",
+        "alembic",
+        "psycopg",
+        # D5-R: a aplicação conhece só as PORTAS de senha e de token, nunca a tecnologia.
+        "argon2",
+        "jwt",
+        "app.api",
+        "app.infrastructure",
     ),
     "infrastructure": ("fastapi", "starlette", "app.api"),
 }
@@ -208,3 +223,27 @@ def test_nao_ha_dependencia_circular_entre_modulos():
 def test_o_detector_de_ciclo_enxerga_um_ciclo():
     assert _achar_ciclo({"a": {"b"}, "b": {"c"}, "c": {"a"}}) == ["a", "b", "c", "a"]
     assert _achar_ciclo({"a": {"b"}, "b": set(), "c": {"b"}}) is None
+
+
+def test_dominio_nao_conhece_a_tecnologia_de_autenticacao():
+    for arquivo in sorted((RAIZ_APP / "domain").rglob("*.py")):
+        for modulo in _importados(arquivo):
+            assert not (_viola(modulo, "argon2") or _viola(modulo, "jwt")), (arquivo.name, modulo)
+
+
+def test_acesso_nao_toca_em_operacao_nem_em_recurso():
+    """``acesso.py`` (login e funcionários) não passa por ``confirmar_se_consistente`` porque não
+    mexe em operação; este teste garante que continue sem mexer."""
+    fonte = (RAIZ_APP / "application" / "acesso.py").read_text(encoding="utf-8")
+    arvore = ast.parse(fonte)
+    atributos = {no.attr for no in ast.walk(arvore) if isinstance(no, ast.Attribute)}
+    assert not {"operacoes", "recursos"} & atributos
+
+
+def test_so_a_infraestrutura_de_seguranca_importa_argon2_e_jwt():
+    for arquivo in sorted(RAIZ_APP.rglob("*.py")):
+        relativo = arquivo.relative_to(RAIZ_APP).as_posix()
+        if relativo.startswith("infrastructure/seguranca/"):
+            continue
+        for modulo in _importados(arquivo):
+            assert not (_viola(modulo, "argon2") or _viola(modulo, "jwt")), (relativo, modulo)

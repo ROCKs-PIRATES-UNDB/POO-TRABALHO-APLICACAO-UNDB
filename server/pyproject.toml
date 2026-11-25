@@ -19,7 +19,14 @@ dependencies = [
     "sqlalchemy>=2.0.50,<2.1",
     "alembic>=1.18,<2.0",
     "psycopg[binary]>=3.2.1,<4.0",
+    # Autenticação (D5-R): nenhuma criptografia própria. Argon2id para senha, JWT HS256 assinado
+    # (PyJWT) para o token de acesso.
+    "argon2-cffi>=23.1,<26",
+    "pyjwt>=2.8,<3",
 ]
+
+[project.scripts]
+terminal-cli = "app.cli:main"
 
 [project.optional-dependencies]
 dev = [

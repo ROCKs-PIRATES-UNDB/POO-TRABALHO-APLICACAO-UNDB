@@ -1,0 +1,179 @@
+"""Rotas da B7 e da B8: ocorrências, recursos, fila, painel e relatório.
+
+Mesmo princípio das demais rotas: só traduzem. Todas exigem autenticação; escrita passa pela
+matriz de funções no domínio (ocorrência: todas; resolver, manutenção e interdição: supervisão e
+administração). Leituras valem para qualquer funcionário ativo autenticado.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+
+from app.api.v1.deps import (
+    Fabrica,
+    RelogioDaApi,
+    Usuario,
+    get_alterar_interdicao,
+    get_alterar_manutencao,
+    get_registrar_ocorrencia,
+    get_resolver_ocorrencia,
+    usuario_autenticado,
+)
+from app.api.v1.esquemas_gestao import (
+    AreaResposta,
+    InterdicaoEntrada,
+    ItemDaFila,
+    ManutencaoEntrada,
+    OcorrenciaEntrada,
+    OperacaoResumo,
+    PainelResposta,
+    RecursosResposta,
+    RelatorioResposta,
+    area_resposta,
+    item_da_fila,
+    operacao_resumo,
+    painel_resposta,
+    recursos_resposta,
+    relatorio_resposta,
+)
+from app.api.v1.esquemas_operacao import OperacaoResposta, operacao_resposta
+from app.application.casos_de_uso import (
+    AlterarInterdicao,
+    AlterarManutencao,
+    ComandoInterdicao,
+    ComandoManutencao,
+    ComandoRegistrarOcorrencia,
+    ComandoResolverOcorrencia,
+    ListarOperacoes,
+    ListarRecursos,
+    ObterFila,
+    ObterPainel,
+    ObterRelatorio,
+    RegistrarOcorrencia,
+    ResolverOcorrencia,
+)
+from app.domain.tipos import EstadoCaminhao, TipoRecurso
+
+router = APIRouter(tags=["Gestão"], dependencies=[Depends(usuario_autenticado)])
+
+
+# --- ocorrências (B7) -------------------------------------------------------------------------
+@router.post(
+    "/operations/{operacao_id}/occurrences",
+    response_model=OperacaoResposta,
+    status_code=201,
+    summary="Registrar uma ocorrência na operação (não muda o estado nem os recursos)",
+)
+def registrar_ocorrencia(
+    operacao_id: UUID,
+    dados: OcorrenciaEntrada,
+    usuario: Usuario,
+    caso: Annotated[RegistrarOcorrencia, Depends(get_registrar_ocorrencia)],
+) -> OperacaoResposta:
+    visao = caso.executar(
+        ComandoRegistrarOcorrencia(
+            operacao_id=operacao_id,
+            responsavel_id=usuario.id,
+            tipo=dados.tipo,
+            descricao=dados.descricao,
+            severidade=dados.severidade,
+            impacto=dados.impacto,
+            recurso_tipo=dados.recurso_tipo,
+            recurso_id=dados.recurso_id,
+        )
+    )
+    return operacao_resposta(visao)
+
+
+@router.post(
+    "/operations/{operacao_id}/occurrences/{ocorrencia_id}/resolve",
+    response_model=OperacaoResposta,
+    summary="Resolver uma ocorrência (supervisão e administração)",
+)
+def resolver_ocorrencia(
+    operacao_id: UUID,
+    ocorrencia_id: UUID,
+    usuario: Usuario,
+    caso: Annotated[ResolverOcorrencia, Depends(get_resolver_ocorrencia)],
+) -> OperacaoResposta:
+    visao = caso.executar(ComandoResolverOcorrencia(operacao_id, ocorrencia_id, usuario.id))
+    return operacao_resposta(visao)
+
+
+# --- recursos (B7) ----------------------------------------------------------------------------
+@router.get(
+    "/resources", response_model=RecursosResposta, summary="Áreas, vagas, docas e equipamentos"
+)
+def listar_recursos(fabrica: Fabrica) -> RecursosResposta:
+    return recursos_resposta(ListarRecursos(fabrica).executar())
+
+
+@router.put(
+    "/resources/{tipo}/{recurso_id}/maintenance",
+    response_model=RecursosResposta,
+    summary="Colocar ou tirar vaga, doca ou equipamento de manutenção (supervisão/administração)",
+)
+def alterar_manutencao(
+    tipo: TipoRecurso,
+    recurso_id: UUID,
+    dados: ManutencaoEntrada,
+    usuario: Usuario,
+    caso: Annotated[AlterarManutencao, Depends(get_alterar_manutencao)],
+) -> RecursosResposta:
+    recursos = caso.executar(ComandoManutencao(usuario.id, tipo, recurso_id, dados.em_manutencao))
+    return recursos_resposta(recursos)
+
+
+@router.put(
+    "/areas/{area_id}/interdiction",
+    response_model=AreaResposta,
+    summary="Interditar ou reabrir uma área (supervisão/administração)",
+)
+def alterar_interdicao(
+    area_id: UUID,
+    dados: InterdicaoEntrada,
+    usuario: Usuario,
+    caso: Annotated[AlterarInterdicao, Depends(get_alterar_interdicao)],
+) -> AreaResposta:
+    area = caso.executar(ComandoInterdicao(usuario.id, area_id, dados.interditada, dados.motivo))
+    return area_resposta(area)
+
+
+# --- consultas (B8) ---------------------------------------------------------------------------
+@router.get(
+    "/operations",
+    response_model=list[OperacaoResumo],
+    summary="Operações (ativas por padrão); filtre por um ou mais estados",
+)
+def listar_operacoes(
+    fabrica: Fabrica,
+    estado: Annotated[list[EstadoCaminhao] | None, Query()] = None,
+) -> list[OperacaoResumo]:
+    return [operacao_resumo(o) for o in ListarOperacoes(fabrica).executar(estado)]
+
+
+@router.get("/queue", response_model=list[ItemDaFila], summary="Fila de atendimento ordenada")
+def fila(fabrica: Fabrica, relogio: RelogioDaApi) -> list[ItemDaFila]:
+    return [item_da_fila(i) for i in ObterFila(fabrica, relogio).executar()]
+
+
+@router.get("/dashboard", response_model=PainelResposta, summary="Painel operacional")
+def painel(fabrica: Fabrica, relogio: RelogioDaApi) -> PainelResposta:
+    return painel_resposta(ObterPainel(fabrica, relogio).executar())
+
+
+@router.get(
+    "/reports/summary",
+    response_model=RelatorioResposta,
+    summary="Relatório do período: operações liberadas em [de, ate)",
+)
+def relatorio(
+    fabrica: Fabrica,
+    de: Annotated[datetime, Query(description="Início (com fuso), inclusivo")],
+    ate: Annotated[datetime, Query(description="Fim (com fuso), exclusivo")],
+) -> RelatorioResposta:
+    return relatorio_resposta(ObterRelatorio(fabrica).executar(de, ate))

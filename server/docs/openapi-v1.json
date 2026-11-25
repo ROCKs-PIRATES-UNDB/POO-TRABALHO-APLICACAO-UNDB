@@ -1,0 +1,3774 @@
+{
+  "components": {
+    "schemas": {
+      "AcaoOperacao": {
+        "description": "Nomes das ações em ``acoes_permitidas`` (iguais aos da API atual).",
+        "enum": [
+          "documentation",
+          "inspection",
+          "yard-entry",
+          "start",
+          "interrupt",
+          "cancel",
+          "finish",
+          "release"
+        ],
+        "title": "AcaoOperacao",
+        "type": "string"
+      },
+      "AcessoCriarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "login": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Login",
+            "type": "string"
+          },
+          "senha": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Senha",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "login",
+          "senha"
+        ],
+        "title": "AcessoCriarEntrada",
+        "type": "object"
+      },
+      "AreaResposta": {
+        "properties": {
+          "autorizada_carga_perigosa": {
+            "title": "Autorizada Carga Perigosa",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interditada": {
+            "title": "Interditada",
+            "type": "boolean"
+          },
+          "motivo_interdicao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Interdicao"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "refrigerada": {
+            "title": "Refrigerada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "refrigerada",
+          "autorizada_carga_perigosa",
+          "interditada",
+          "motivo_interdicao"
+        ],
+        "title": "AreaResposta",
+        "type": "object"
+      },
+      "CaminhaoResposta": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "placa": {
+            "title": "Placa",
+            "type": "string"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/TransportadoraResposta"
+          }
+        },
+        "required": [
+          "id",
+          "placa",
+          "transportadora"
+        ],
+        "title": "CaminhaoResposta",
+        "type": "object"
+      },
+      "CancelamentoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "CancelamentoEntrada",
+        "type": "object"
+      },
+      "CaracteristicaCarga": {
+        "enum": [
+          "comum",
+          "frágil",
+          "refrigerada",
+          "perigosa",
+          "prioritária"
+        ],
+        "title": "CaracteristicaCarga",
+        "type": "string"
+      },
+      "CargaResposta": {
+        "properties": {
+          "caracteristicas": {
+            "items": {
+              "$ref": "#/components/schemas/CaracteristicaCarga"
+            },
+            "title": "Caracteristicas",
+            "type": "array"
+          },
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "descricao",
+          "caracteristicas"
+        ],
+        "title": "CargaResposta",
+        "type": "object"
+      },
+      "ChegadaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "caracteristicas": {
+            "items": {
+              "$ref": "#/components/schemas/CaracteristicaCarga"
+            },
+            "minItems": 1,
+            "title": "Caracteristicas",
+            "type": "array"
+          },
+          "descricao_carga": {
+            "minLength": 1,
+            "title": "Descricao Carga",
+            "type": "string"
+          },
+          "documentacao_regular": {
+            "title": "Documentacao Regular",
+            "type": "boolean"
+          },
+          "exige_inspecao": {
+            "title": "Exige Inspecao",
+            "type": "boolean"
+          },
+          "motorista": {
+            "$ref": "#/components/schemas/MotoristaEntrada"
+          },
+          "placa": {
+            "minLength": 1,
+            "title": "Placa",
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "minLength": 1,
+            "title": "Transportadora",
+            "type": "string"
+          }
+        },
+        "required": [
+          "placa",
+          "transportadora",
+          "motorista",
+          "descricao_carga",
+          "caracteristicas",
+          "tipo",
+          "documentacao_regular",
+          "exige_inspecao"
+        ],
+        "title": "ChegadaEntrada",
+        "type": "object"
+      },
+      "ChegadaResposta": {
+        "properties": {
+          "acoes_permitidas": {
+            "items": {
+              "$ref": "#/components/schemas/AcaoOperacao"
+            },
+            "title": "Acoes Permitidas",
+            "type": "array"
+          },
+          "caminhao": {
+            "$ref": "#/components/schemas/CaminhaoResposta"
+          },
+          "caminhao_ja_cadastrado": {
+            "title": "Caminhao Ja Cadastrado",
+            "type": "boolean"
+          },
+          "cancelada": {
+            "title": "Cancelada",
+            "type": "boolean"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaResposta"
+          },
+          "chegada_em": {
+            "format": "date-time",
+            "title": "Chegada Em",
+            "type": "string"
+          },
+          "doca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documentacao_regular": {
+            "title": "Documentacao Regular",
+            "type": "boolean"
+          },
+          "equipamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EquipamentoResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaminhao"
+          },
+          "exige_inspecao": {
+            "title": "Exige Inspecao",
+            "type": "boolean"
+          },
+          "finalizada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalizada Em"
+          },
+          "historico": {
+            "items": {
+              "$ref": "#/components/schemas/EventoResposta"
+            },
+            "title": "Historico",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "iniciada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iniciada Em"
+          },
+          "inspecoes": {
+            "items": {
+              "$ref": "#/components/schemas/InspecaoResposta"
+            },
+            "title": "Inspecoes",
+            "type": "array"
+          },
+          "motivo_cancelamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cancelamento"
+          },
+          "motorista": {
+            "$ref": "#/components/schemas/MotoristaResposta"
+          },
+          "motorista_ja_cadastrado": {
+            "title": "Motorista Ja Cadastrado",
+            "type": "boolean"
+          },
+          "ocorrencias": {
+            "items": {
+              "$ref": "#/components/schemas/OcorrenciaResposta"
+            },
+            "title": "Ocorrencias",
+            "type": "array"
+          },
+          "responsavel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsavel Id"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/TransportadoraResposta"
+          },
+          "transportadora_difere_do_cadastro": {
+            "title": "Transportadora Difere Do Cadastro",
+            "type": "boolean"
+          },
+          "vaga": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VagaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "caminhao",
+          "transportadora",
+          "motorista",
+          "carga",
+          "tipo",
+          "chegada_em",
+          "estado",
+          "documentacao_regular",
+          "exige_inspecao",
+          "responsavel_id",
+          "iniciada_em",
+          "finalizada_em",
+          "cancelada",
+          "motivo_cancelamento",
+          "vaga",
+          "doca",
+          "equipamento",
+          "acoes_permitidas",
+          "historico",
+          "inspecoes",
+          "ocorrencias",
+          "caminhao_ja_cadastrado",
+          "motorista_ja_cadastrado",
+          "transportadora_difere_do_cadastro"
+        ],
+        "title": "ChegadaResposta",
+        "type": "object"
+      },
+      "DocaResposta": {
+        "properties": {
+          "area_id": {
+            "format": "uuid",
+            "title": "Area Id",
+            "type": "string"
+          },
+          "area_nome": {
+            "title": "Area Nome",
+            "type": "string"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "area_id",
+          "area_nome"
+        ],
+        "title": "DocaResposta",
+        "type": "object"
+      },
+      "DocaStatus": {
+        "properties": {
+          "area_id": {
+            "format": "uuid",
+            "title": "Area Id",
+            "type": "string"
+          },
+          "area_nome": {
+            "title": "Area Nome",
+            "type": "string"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoRecurso"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "operacao_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operacao Id"
+          },
+          "tipo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TipoOperacao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "area_id",
+          "area_nome",
+          "tipo",
+          "estado",
+          "operacao_id"
+        ],
+        "title": "DocaStatus",
+        "type": "object"
+      },
+      "DocumentacaoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "observacao": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao"
+          },
+          "regular": {
+            "title": "Regular",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "regular"
+        ],
+        "title": "DocumentacaoEntrada",
+        "type": "object"
+      },
+      "EntradaNoPatioEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "vaga_id": {
+            "format": "uuid",
+            "title": "Vaga Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vaga_id"
+        ],
+        "title": "EntradaNoPatioEntrada",
+        "type": "object"
+      },
+      "EquipamentoResposta": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ],
+        "title": "EquipamentoResposta",
+        "type": "object"
+      },
+      "EquipamentoStatus": {
+        "properties": {
+          "aceita_carga_fragil": {
+            "title": "Aceita Carga Fragil",
+            "type": "boolean"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoRecurso"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "operacao_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operacao Id"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "aceita_carga_fragil",
+          "estado",
+          "operacao_id"
+        ],
+        "title": "EquipamentoStatus",
+        "type": "object"
+      },
+      "EstadoCaminhao": {
+        "description": "Etapas do fluxo do caminhão (RF05).",
+        "enum": [
+          "AGUARDANDO_DOCUMENTACAO",
+          "AGUARDANDO_INSPECAO",
+          "AGUARDANDO_ENTRADA",
+          "NO_PATIO",
+          "AGUARDANDO_RECURSO",
+          "EM_OPERACAO",
+          "AGUARDANDO_LIBERACAO",
+          "FINALIZADO"
+        ],
+        "title": "EstadoCaminhao",
+        "type": "string"
+      },
+      "EstadoOcorrencia": {
+        "enum": [
+          "ABERTA",
+          "RESOLVIDA"
+        ],
+        "title": "EstadoOcorrencia",
+        "type": "string"
+      },
+      "EstadoRecurso": {
+        "description": "Vagas e docas usam LIVRE; equipamentos, DISPONIVEL. ``OCUPADO`` e ``EM_MANUTENCAO`` valem\npara todos.\n\n\"Bloqueado\", \"interrompido\" e \"quebrado\" NÃO são estados de recurso: são condições derivadas\n(área interditada, interrupção registrada na operação, manutenção com ocorrência aberta).",
+        "enum": [
+          "LIVRE",
+          "DISPONIVEL",
+          "OCUPADO",
+          "EM_MANUTENCAO"
+        ],
+        "title": "EstadoRecurso",
+        "type": "string"
+      },
+      "EventoResposta": {
+        "properties": {
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "estado_anterior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstadoCaminhao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado_novo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstadoCaminhao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ocorrido_em": {
+            "format": "date-time",
+            "title": "Ocorrido Em",
+            "type": "string"
+          },
+          "responsavel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsavel Id"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoEvento"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "descricao",
+          "ocorrido_em",
+          "responsavel_id",
+          "estado_anterior",
+          "estado_novo"
+        ],
+        "title": "EventoResposta",
+        "type": "object"
+      },
+      "FatorResposta": {
+        "properties": {
+          "origem": {
+            "title": "Origem",
+            "type": "string"
+          },
+          "pontos": {
+            "title": "Pontos",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origem",
+          "pontos"
+        ],
+        "title": "FatorResposta",
+        "type": "object"
+      },
+      "FuncaoFuncionario": {
+        "enum": [
+          "RECEPCAO",
+          "INSPETOR",
+          "OPERADOR",
+          "SUPERVISOR",
+          "ADMINISTRADOR"
+        ],
+        "title": "FuncaoFuncionario",
+        "type": "string"
+      },
+      "FuncionarioAtualizarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "ativo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ativo"
+          },
+          "funcao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FuncaoFuncionario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "habilitacoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TipoOperacao"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Habilitacoes"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          }
+        },
+        "title": "FuncionarioAtualizarEntrada",
+        "type": "object"
+      },
+      "FuncionarioCriarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "funcao": {
+            "$ref": "#/components/schemas/FuncaoFuncionario"
+          },
+          "habilitacoes": {
+            "items": {
+              "$ref": "#/components/schemas/TipoOperacao"
+            },
+            "title": "Habilitacoes",
+            "type": "array"
+          },
+          "login": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Login",
+            "type": "string"
+          },
+          "nome": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome",
+            "type": "string"
+          },
+          "senha_inicial": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Senha Inicial",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "nome",
+          "funcao",
+          "login",
+          "senha_inicial"
+        ],
+        "title": "FuncionarioCriarEntrada",
+        "type": "object"
+      },
+      "FuncionarioResposta": {
+        "properties": {
+          "ativo": {
+            "title": "Ativo",
+            "type": "boolean"
+          },
+          "funcao": {
+            "$ref": "#/components/schemas/FuncaoFuncionario"
+          },
+          "habilitacoes": {
+            "items": {
+              "$ref": "#/components/schemas/TipoOperacao"
+            },
+            "title": "Habilitacoes",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "funcao",
+          "habilitacoes",
+          "ativo"
+        ],
+        "title": "FuncionarioResposta",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ImpactoOcorrencia": {
+        "enum": [
+          "operacao",
+          "recurso",
+          "seguranca",
+          "ambiental",
+          "outro"
+        ],
+        "title": "ImpactoOcorrencia",
+        "type": "string"
+      },
+      "InicioResposta": {
+        "description": "``iniciada=false`` não é erro (HTTP 200): a operação ficou aguardando recurso e ``faltando``\nlista o que não havia (``vaga``, ``doca``, ``equipamento``).",
+        "properties": {
+          "acoes_permitidas": {
+            "items": {
+              "$ref": "#/components/schemas/AcaoOperacao"
+            },
+            "title": "Acoes Permitidas",
+            "type": "array"
+          },
+          "caminhao": {
+            "$ref": "#/components/schemas/CaminhaoResposta"
+          },
+          "cancelada": {
+            "title": "Cancelada",
+            "type": "boolean"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaResposta"
+          },
+          "chegada_em": {
+            "format": "date-time",
+            "title": "Chegada Em",
+            "type": "string"
+          },
+          "doca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documentacao_regular": {
+            "title": "Documentacao Regular",
+            "type": "boolean"
+          },
+          "equipamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EquipamentoResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaminhao"
+          },
+          "exige_inspecao": {
+            "title": "Exige Inspecao",
+            "type": "boolean"
+          },
+          "faltando": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Faltando",
+            "type": "array"
+          },
+          "finalizada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalizada Em"
+          },
+          "historico": {
+            "items": {
+              "$ref": "#/components/schemas/EventoResposta"
+            },
+            "title": "Historico",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "iniciada": {
+            "title": "Iniciada",
+            "type": "boolean"
+          },
+          "iniciada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iniciada Em"
+          },
+          "inspecoes": {
+            "items": {
+              "$ref": "#/components/schemas/InspecaoResposta"
+            },
+            "title": "Inspecoes",
+            "type": "array"
+          },
+          "motivo_cancelamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cancelamento"
+          },
+          "motorista": {
+            "$ref": "#/components/schemas/MotoristaResposta"
+          },
+          "ocorrencias": {
+            "items": {
+              "$ref": "#/components/schemas/OcorrenciaResposta"
+            },
+            "title": "Ocorrencias",
+            "type": "array"
+          },
+          "responsavel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsavel Id"
+          },
+          "retomada": {
+            "title": "Retomada",
+            "type": "boolean"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/TransportadoraResposta"
+          },
+          "vaga": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VagaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "caminhao",
+          "transportadora",
+          "motorista",
+          "carga",
+          "tipo",
+          "chegada_em",
+          "estado",
+          "documentacao_regular",
+          "exige_inspecao",
+          "responsavel_id",
+          "iniciada_em",
+          "finalizada_em",
+          "cancelada",
+          "motivo_cancelamento",
+          "vaga",
+          "doca",
+          "equipamento",
+          "acoes_permitidas",
+          "historico",
+          "inspecoes",
+          "ocorrencias",
+          "iniciada",
+          "retomada",
+          "faltando"
+        ],
+        "title": "InicioResposta",
+        "type": "object"
+      },
+      "InspecaoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "aprovado": {
+            "title": "Aprovado",
+            "type": "boolean"
+          },
+          "resultado": {
+            "minLength": 1,
+            "title": "Resultado",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resultado",
+          "aprovado"
+        ],
+        "title": "InspecaoEntrada",
+        "type": "object"
+      },
+      "InspecaoResposta": {
+        "properties": {
+          "aprovado": {
+            "title": "Aprovado",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "realizada_em": {
+            "format": "date-time",
+            "title": "Realizada Em",
+            "type": "string"
+          },
+          "responsavel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsavel Id"
+          },
+          "resultado": {
+            "title": "Resultado",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "resultado",
+          "aprovado",
+          "realizada_em",
+          "responsavel_id"
+        ],
+        "title": "InspecaoResposta",
+        "type": "object"
+      },
+      "InterdicaoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "interditada": {
+            "title": "Interditada",
+            "type": "boolean"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "interditada"
+        ],
+        "title": "InterdicaoEntrada",
+        "type": "object"
+      },
+      "InterrupcaoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "descricao": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Descricao",
+            "type": "string"
+          },
+          "equipamento_quebrado": {
+            "default": false,
+            "title": "Equipamento Quebrado",
+            "type": "boolean"
+          },
+          "impacto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactoOcorrencia"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "severidade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeveridadeOcorrencia"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "descricao"
+        ],
+        "title": "InterrupcaoEntrada",
+        "type": "object"
+      },
+      "ItemDaFila": {
+        "properties": {
+          "espera_minutos": {
+            "title": "Espera Minutos",
+            "type": "number"
+          },
+          "fatores": {
+            "items": {
+              "$ref": "#/components/schemas/FatorResposta"
+            },
+            "title": "Fatores",
+            "type": "array"
+          },
+          "operacao": {
+            "$ref": "#/components/schemas/OperacaoResumo"
+          },
+          "pontuacao": {
+            "title": "Pontuacao",
+            "type": "number"
+          },
+          "posicao": {
+            "title": "Posicao",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "posicao",
+          "operacao",
+          "espera_minutos",
+          "pontuacao",
+          "fatores"
+        ],
+        "title": "ItemDaFila",
+        "type": "object"
+      },
+      "LoginEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "login": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Login",
+            "type": "string"
+          },
+          "senha": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Senha",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "login",
+          "senha"
+        ],
+        "title": "LoginEntrada",
+        "type": "object"
+      },
+      "ManutencaoEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "em_manutencao": {
+            "title": "Em Manutencao",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "em_manutencao"
+        ],
+        "title": "ManutencaoEntrada",
+        "type": "object"
+      },
+      "MotoristaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "documento": {
+            "minLength": 1,
+            "title": "Documento",
+            "type": "string"
+          },
+          "nome": {
+            "minLength": 1,
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nome",
+          "documento"
+        ],
+        "title": "MotoristaEntrada",
+        "type": "object"
+      },
+      "MotoristaResposta": {
+        "properties": {
+          "documento": {
+            "title": "Documento",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "documento"
+        ],
+        "title": "MotoristaResposta",
+        "type": "object"
+      },
+      "OcorrenciaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "descricao": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Descricao",
+            "type": "string"
+          },
+          "impacto": {
+            "$ref": "#/components/schemas/ImpactoOcorrencia",
+            "default": "operacao"
+          },
+          "recurso_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurso Id"
+          },
+          "recurso_tipo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TipoRecurso"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "severidade": {
+            "$ref": "#/components/schemas/SeveridadeOcorrencia",
+            "default": "media"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOcorrencia"
+          }
+        },
+        "required": [
+          "tipo",
+          "descricao"
+        ],
+        "title": "OcorrenciaEntrada",
+        "type": "object"
+      },
+      "OcorrenciaResposta": {
+        "properties": {
+          "criada_em": {
+            "format": "date-time",
+            "title": "Criada Em",
+            "type": "string"
+          },
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoOcorrencia"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "impacto": {
+            "$ref": "#/components/schemas/ImpactoOcorrencia"
+          },
+          "recurso_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurso Id"
+          },
+          "recurso_tipo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TipoRecurso"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolvida_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolvida Em"
+          },
+          "resolvida_por": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolvida Por"
+          },
+          "responsavel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsavel Id"
+          },
+          "severidade": {
+            "$ref": "#/components/schemas/SeveridadeOcorrencia"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOcorrencia"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "descricao",
+          "criada_em",
+          "responsavel_id",
+          "severidade",
+          "impacto",
+          "estado",
+          "recurso_tipo",
+          "recurso_id",
+          "resolvida_em",
+          "resolvida_por"
+        ],
+        "title": "OcorrenciaResposta",
+        "type": "object"
+      },
+      "OperacaoResposta": {
+        "properties": {
+          "acoes_permitidas": {
+            "items": {
+              "$ref": "#/components/schemas/AcaoOperacao"
+            },
+            "title": "Acoes Permitidas",
+            "type": "array"
+          },
+          "caminhao": {
+            "$ref": "#/components/schemas/CaminhaoResposta"
+          },
+          "cancelada": {
+            "title": "Cancelada",
+            "type": "boolean"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaResposta"
+          },
+          "chegada_em": {
+            "format": "date-time",
+            "title": "Chegada Em",
+            "type": "string"
+          },
+          "doca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documentacao_regular": {
+            "title": "Documentacao Regular",
+            "type": "boolean"
+          },
+          "equipamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EquipamentoResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaminhao"
+          },
+          "exige_inspecao": {
+            "title": "Exige Inspecao",
+            "type": "boolean"
+          },
+          "finalizada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalizada Em"
+          },
+          "historico": {
+            "items": {
+              "$ref": "#/components/schemas/EventoResposta"
+            },
+            "title": "Historico",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "iniciada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iniciada Em"
+          },
+          "inspecoes": {
+            "items": {
+              "$ref": "#/components/schemas/InspecaoResposta"
+            },
+            "title": "Inspecoes",
+            "type": "array"
+          },
+          "motivo_cancelamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cancelamento"
+          },
+          "motorista": {
+            "$ref": "#/components/schemas/MotoristaResposta"
+          },
+          "ocorrencias": {
+            "items": {
+              "$ref": "#/components/schemas/OcorrenciaResposta"
+            },
+            "title": "Ocorrencias",
+            "type": "array"
+          },
+          "responsavel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsavel Id"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/TransportadoraResposta"
+          },
+          "vaga": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VagaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "caminhao",
+          "transportadora",
+          "motorista",
+          "carga",
+          "tipo",
+          "chegada_em",
+          "estado",
+          "documentacao_regular",
+          "exige_inspecao",
+          "responsavel_id",
+          "iniciada_em",
+          "finalizada_em",
+          "cancelada",
+          "motivo_cancelamento",
+          "vaga",
+          "doca",
+          "equipamento",
+          "acoes_permitidas",
+          "historico",
+          "inspecoes",
+          "ocorrencias"
+        ],
+        "title": "OperacaoResposta",
+        "type": "object"
+      },
+      "OperacaoResumo": {
+        "properties": {
+          "acoes_permitidas": {
+            "items": {
+              "$ref": "#/components/schemas/AcaoOperacao"
+            },
+            "title": "Acoes Permitidas",
+            "type": "array"
+          },
+          "caracteristicas": {
+            "items": {
+              "$ref": "#/components/schemas/CaracteristicaCarga"
+            },
+            "title": "Caracteristicas",
+            "type": "array"
+          },
+          "chegada_em": {
+            "format": "date-time",
+            "title": "Chegada Em",
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaminhao"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "motorista": {
+            "title": "Motorista",
+            "type": "string"
+          },
+          "ocorrencias_abertas": {
+            "title": "Ocorrencias Abertas",
+            "type": "integer"
+          },
+          "placa": {
+            "title": "Placa",
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "title": "Transportadora",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "placa",
+          "transportadora",
+          "motorista",
+          "tipo",
+          "caracteristicas",
+          "estado",
+          "chegada_em",
+          "ocorrencias_abertas",
+          "acoes_permitidas"
+        ],
+        "title": "OperacaoResumo",
+        "type": "object"
+      },
+      "PainelResposta": {
+        "properties": {
+          "areas_interditadas": {
+            "title": "Areas Interditadas",
+            "type": "integer"
+          },
+          "docas": {
+            "$ref": "#/components/schemas/ResumoRecursosResposta"
+          },
+          "equipamentos": {
+            "$ref": "#/components/schemas/ResumoRecursosResposta"
+          },
+          "fila_tamanho": {
+            "title": "Fila Tamanho",
+            "type": "integer"
+          },
+          "gerado_em": {
+            "format": "date-time",
+            "title": "Gerado Em",
+            "type": "string"
+          },
+          "maior_espera_na_fila_minutos": {
+            "title": "Maior Espera Na Fila Minutos",
+            "type": "number"
+          },
+          "ocorrencias_abertas": {
+            "title": "Ocorrencias Abertas",
+            "type": "integer"
+          },
+          "ocorrencias_abertas_por_tipo": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Ocorrencias Abertas Por Tipo",
+            "type": "object"
+          },
+          "operacoes_ativas": {
+            "title": "Operacoes Ativas",
+            "type": "integer"
+          },
+          "operacoes_por_estado": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Operacoes Por Estado",
+            "type": "object"
+          },
+          "vagas": {
+            "$ref": "#/components/schemas/ResumoRecursosResposta"
+          }
+        },
+        "required": [
+          "gerado_em",
+          "operacoes_ativas",
+          "operacoes_por_estado",
+          "fila_tamanho",
+          "maior_espera_na_fila_minutos",
+          "vagas",
+          "docas",
+          "equipamentos",
+          "areas_interditadas",
+          "ocorrencias_abertas",
+          "ocorrencias_abertas_por_tipo"
+        ],
+        "title": "PainelResposta",
+        "type": "object"
+      },
+      "PrevisaoResposta": {
+        "properties": {
+          "completa": {
+            "title": "Completa",
+            "type": "boolean"
+          },
+          "doca": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equipamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EquipamentoResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faltando": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Faltando",
+            "type": "array"
+          },
+          "vaga": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VagaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "completa",
+          "faltando",
+          "vaga",
+          "doca",
+          "equipamento"
+        ],
+        "title": "PrevisaoResposta",
+        "type": "object"
+      },
+      "RecursosResposta": {
+        "properties": {
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/AreaResposta"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "docas": {
+            "items": {
+              "$ref": "#/components/schemas/DocaStatus"
+            },
+            "title": "Docas",
+            "type": "array"
+          },
+          "equipamentos": {
+            "items": {
+              "$ref": "#/components/schemas/EquipamentoStatus"
+            },
+            "title": "Equipamentos",
+            "type": "array"
+          },
+          "vagas": {
+            "items": {
+              "$ref": "#/components/schemas/VagaStatus"
+            },
+            "title": "Vagas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "areas",
+          "vagas",
+          "docas",
+          "equipamentos"
+        ],
+        "title": "RecursosResposta",
+        "type": "object"
+      },
+      "RedefinirSenhaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "nova_senha": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Nova Senha",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "nova_senha"
+        ],
+        "title": "RedefinirSenhaEntrada",
+        "type": "object"
+      },
+      "RelatorioResposta": {
+        "properties": {
+          "ate": {
+            "format": "date-time",
+            "title": "Ate",
+            "type": "string"
+          },
+          "canceladas": {
+            "title": "Canceladas",
+            "type": "integer"
+          },
+          "concluidas": {
+            "title": "Concluidas",
+            "type": "integer"
+          },
+          "de": {
+            "format": "date-time",
+            "title": "De",
+            "type": "string"
+          },
+          "espera_media_ate_inicio_minutos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espera Media Ate Inicio Minutos"
+          },
+          "finalizadas": {
+            "title": "Finalizadas",
+            "type": "integer"
+          },
+          "interrupcoes": {
+            "title": "Interrupcoes",
+            "type": "integer"
+          },
+          "ocorrencias_por_tipo": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Ocorrencias Por Tipo",
+            "type": "object"
+          },
+          "tempo_medio_operado_minutos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Medio Operado Minutos"
+          }
+        },
+        "required": [
+          "de",
+          "ate",
+          "finalizadas",
+          "concluidas",
+          "canceladas",
+          "tempo_medio_operado_minutos",
+          "espera_media_ate_inicio_minutos",
+          "ocorrencias_por_tipo",
+          "interrupcoes"
+        ],
+        "title": "RelatorioResposta",
+        "type": "object"
+      },
+      "ResumoRecursosResposta": {
+        "properties": {
+          "por_estado": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Por Estado",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "por_estado"
+        ],
+        "title": "ResumoRecursosResposta",
+        "type": "object"
+      },
+      "SaudeResposta": {
+        "properties": {
+          "agora": {
+            "format": "date-time",
+            "title": "Agora",
+            "type": "string"
+          },
+          "ambiente": {
+            "title": "Ambiente",
+            "type": "string"
+          },
+          "servico": {
+            "title": "Servico",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "versao": {
+            "title": "Versao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "servico",
+          "versao",
+          "ambiente",
+          "agora"
+        ],
+        "title": "SaudeResposta",
+        "type": "object"
+      },
+      "SessaoResposta": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioResposta"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_in",
+          "expires_at",
+          "usuario"
+        ],
+        "title": "SessaoResposta",
+        "type": "object"
+      },
+      "SeveridadeOcorrencia": {
+        "enum": [
+          "baixa",
+          "media",
+          "alta",
+          "critica"
+        ],
+        "title": "SeveridadeOcorrencia",
+        "type": "string"
+      },
+      "TipoEvento": {
+        "enum": [
+          "MUDANCA_ESTADO",
+          "ALOCACAO_RECURSO",
+          "OCORRENCIA",
+          "INSPECAO",
+          "OPERACAO_INICIADA",
+          "OPERACAO_FINALIZADA",
+          "CHEGADA",
+          "DOCUMENTACAO"
+        ],
+        "title": "TipoEvento",
+        "type": "string"
+      },
+      "TipoOcorrencia": {
+        "description": "Os 8 tipos do PDF do cliente: os 7 do back-end original e \"caminhão com problema\".\n\n``CAMINHAO_COM_PROBLEMA`` (D3-O) é um tipo de registro: o PDF o nomeia, mas não define\nconsequência operacional. Por isso não muda estado, não bloqueia etapa e não toca em recurso;\né tratado como os demais tipos (vinculado à operação, aberto, rastreável, resolvido pela\nsupervisão).",
+        "enum": [
+          "EQUIPAMENTO_QUEBRADO",
+          "DOCUMENTACAO_IRREGULAR",
+          "CARGA_DIVERGENTE",
+          "ACIDENTE",
+          "AREA_INTERDITADA",
+          "ATRASO",
+          "CANCELAMENTO",
+          "CAMINHAO_COM_PROBLEMA"
+        ],
+        "title": "TipoOcorrencia",
+        "type": "string"
+      },
+      "TipoOperacao": {
+        "enum": [
+          "carga",
+          "descarga"
+        ],
+        "title": "TipoOperacao",
+        "type": "string"
+      },
+      "TipoRecurso": {
+        "description": "Valores aceitos em ``recurso_tipo`` de uma ocorrência (iguais aos da API atual).",
+        "enum": [
+          "area",
+          "vaga",
+          "doca",
+          "equipment"
+        ],
+        "title": "TipoRecurso",
+        "type": "string"
+      },
+      "TransportadoraResposta": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ],
+        "title": "TransportadoraResposta",
+        "type": "object"
+      },
+      "TrocaDeSenhaEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "nova_senha": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Nova Senha",
+            "type": "string",
+            "writeOnly": true
+          },
+          "senha_atual": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Senha Atual",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "senha_atual",
+          "nova_senha"
+        ],
+        "title": "TrocaDeSenhaEntrada",
+        "type": "object"
+      },
+      "UsuarioResposta": {
+        "properties": {
+          "funcao": {
+            "$ref": "#/components/schemas/FuncaoFuncionario"
+          },
+          "habilitacoes": {
+            "items": {
+              "$ref": "#/components/schemas/TipoOperacao"
+            },
+            "title": "Habilitacoes",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "permissoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissoes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "funcao",
+          "habilitacoes",
+          "permissoes"
+        ],
+        "title": "UsuarioResposta",
+        "type": "object"
+      },
+      "VagaResposta": {
+        "properties": {
+          "area_id": {
+            "format": "uuid",
+            "title": "Area Id",
+            "type": "string"
+          },
+          "area_nome": {
+            "title": "Area Nome",
+            "type": "string"
+          },
+          "area_refrigerada": {
+            "title": "Area Refrigerada",
+            "type": "boolean"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "area_id",
+          "area_nome",
+          "area_refrigerada"
+        ],
+        "title": "VagaResposta",
+        "type": "object"
+      },
+      "VagaStatus": {
+        "properties": {
+          "area_id": {
+            "format": "uuid",
+            "title": "Area Id",
+            "type": "string"
+          },
+          "area_nome": {
+            "title": "Area Nome",
+            "type": "string"
+          },
+          "area_refrigerada": {
+            "title": "Area Refrigerada",
+            "type": "boolean"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoRecurso"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "operacao_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operacao Id"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "area_id",
+          "area_nome",
+          "area_refrigerada",
+          "estado",
+          "operacao_id"
+        ],
+        "title": "VagaStatus",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "description": "Token recebido em POST /auth/login: `Authorization: Bearer <token>`.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Terminal Portuário — API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/areas/{area_id}/interdiction": {
+      "put": {
+        "operationId": "alterar_interdicao_api_v1_areas__area_id__interdiction_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "area_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Area Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterdicaoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Interditar ou reabrir uma área (supervisão/administração)",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "post": {
+        "operationId": "trocar_senha_api_v1_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrocaDeSenhaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Trocar a própria senha (invalida os tokens anteriores e devolve um novo)",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "entrar_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entrar com login e senha",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "quem_sou_eu_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Quem está autenticado",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "painel_api_v1_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PainelResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Painel operacional",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/employees": {
+      "get": {
+        "operationId": "listar_api_v1_employees_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FuncionarioResposta"
+                  },
+                  "title": "Response Listar Api V1 Employees Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar funcionários",
+        "tags": [
+          "Funcionários"
+        ]
+      },
+      "post": {
+        "operationId": "criar_api_v1_employees_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuncionarioCriarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuncionarioResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cadastrar funcionário com acesso",
+        "tags": [
+          "Funcionários"
+        ]
+      }
+    },
+    "/api/v1/employees/{funcionario_id}": {
+      "get": {
+        "operationId": "consultar_api_v1_employees__funcionario_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "funcionario_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Funcionario Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuncionarioResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Consultar",
+        "tags": [
+          "Funcionários"
+        ]
+      },
+      "patch": {
+        "operationId": "atualizar_api_v1_employees__funcionario_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "funcionario_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Funcionario Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuncionarioAtualizarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuncionarioResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Alterar nome, função, habilitações ou situação (ativo)",
+        "tags": [
+          "Funcionários"
+        ]
+      }
+    },
+    "/api/v1/employees/{funcionario_id}/access": {
+      "post": {
+        "operationId": "criar_acesso_api_v1_employees__funcionario_id__access_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "funcionario_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Funcionario Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcessoCriarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dar acesso (login e senha) a um funcionário que ainda não tem",
+        "tags": [
+          "Funcionários"
+        ]
+      }
+    },
+    "/api/v1/employees/{funcionario_id}/reset-password": {
+      "post": {
+        "operationId": "redefinir_senha_api_v1_employees__funcionario_id__reset_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "funcionario_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Funcionario Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedefinirSenhaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Redefinir a senha (invalida os tokens do funcionário e limpa o bloqueio)",
+        "tags": [
+          "Funcionários"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "saude_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaudeResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liveness do serviço",
+        "tags": [
+          "Saúde"
+        ]
+      }
+    },
+    "/api/v1/operations": {
+      "get": {
+        "operationId": "listar_operacoes_api_v1_operations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/EstadoCaminhao"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OperacaoResumo"
+                  },
+                  "title": "Response Listar Operacoes Api V1 Operations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Operações (ativas por padrão); filtre por um ou mais estados",
+        "tags": [
+          "Gestão"
+        ]
+      },
+      "post": {
+        "operationId": "registrar_chegada_api_v1_operations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChegadaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChegadaResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registrar a chegada de um caminhão",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}": {
+      "get": {
+        "operationId": "consultar_operacao_api_v1_operations__operacao_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Consultar uma operação",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/allocation-preview": {
+      "get": {
+        "operationId": "previa_da_alocacao_api_v1_operations__operacao_id__allocation_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrevisaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prévia da alocação: o que seria reservado agora (não reserva nada)",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/cancel": {
+      "post": {
+        "operationId": "cancelar_operacao_api_v1_operations__operacao_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancelar com motivo (em andamento: interrompa antes); libera todos os recursos",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/documentation": {
+      "post": {
+        "operationId": "validar_documentacao_api_v1_operations__operacao_id__documentation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentacaoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Validar a documentação (triagem)",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/finish": {
+      "post": {
+        "operationId": "finalizar_operacao_api_v1_operations__operacao_id__finish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finalizar a execução: vai a AGUARDANDO_LIBERACAO e devolve os recursos",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/inspections": {
+      "post": {
+        "operationId": "registrar_inspecao_api_v1_operations__operacao_id__inspections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspecaoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registrar o resultado da inspeção",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/interrupt": {
+      "post": {
+        "operationId": "interromper_operacao_api_v1_operations__operacao_id__interrupt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterrupcaoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Interromper: abre a ocorrência, libera doca e equipamento e mantém a vaga",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/occurrences": {
+      "post": {
+        "operationId": "registrar_ocorrencia_api_v1_operations__operacao_id__occurrences_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcorrenciaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registrar uma ocorrência na operação (não muda o estado nem os recursos)",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/occurrences/{ocorrencia_id}/resolve": {
+      "post": {
+        "operationId": "resolver_ocorrencia_api_v1_operations__operacao_id__occurrences__ocorrencia_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ocorrencia_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ocorrencia Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resolver uma ocorrência (supervisão e administração)",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/release": {
+      "post": {
+        "operationId": "liberar_caminhao_api_v1_operations__operacao_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Liberar o caminhão: AGUARDANDO_LIBERACAO -> FINALIZADO (saída efetiva)",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/start": {
+      "post": {
+        "operationId": "iniciar_operacao_api_v1_operations__operacao_id__start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InicioResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Iniciar (ou retomar) a operação: reserva vaga, doca e equipamento de uma vez",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/yard-entry": {
+      "post": {
+        "operationId": "autorizar_entrada_api_v1_operations__operacao_id__yard_entry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaNoPatioEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacaoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Autorizar a entrada no pátio (ocupa a vaga informada)",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/queue": {
+      "get": {
+        "operationId": "fila_api_v1_queue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDaFila"
+                  },
+                  "title": "Response Fila Api V1 Queue Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fila de atendimento ordenada",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/reports/summary": {
+      "get": {
+        "operationId": "relatorio_api_v1_reports_summary_get",
+        "parameters": [
+          {
+            "description": "Início (com fuso), inclusivo",
+            "in": "query",
+            "name": "de",
+            "required": true,
+            "schema": {
+              "description": "Início (com fuso), inclusivo",
+              "format": "date-time",
+              "title": "De",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Fim (com fuso), exclusivo",
+            "in": "query",
+            "name": "ate",
+            "required": true,
+            "schema": {
+              "description": "Fim (com fuso), exclusivo",
+              "format": "date-time",
+              "title": "Ate",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatorioResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Relatório do período: operações liberadas em [de, ate)",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/resources": {
+      "get": {
+        "operationId": "listar_recursos_api_v1_resources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecursosResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Áreas, vagas, docas e equipamentos",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/resources/{tipo}/{recurso_id}/maintenance": {
+      "put": {
+        "operationId": "alterar_manutencao_api_v1_resources__tipo___recurso_id__maintenance_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tipo",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TipoRecurso"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recurso_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Recurso Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManutencaoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecursosResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Colocar ou tirar vaga, doca ou equipamento de manutenção (supervisão/administração)",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    }
+  }
+}

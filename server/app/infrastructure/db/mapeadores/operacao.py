@@ -13,6 +13,7 @@ from app.domain.tipos import TipoRecurso
 from app.infrastructure.db.mapeadores.cadastro import (
     caminhao_para_dominio,
     motorista_para_dominio,
+    transportadora_para_dominio,
 )
 from app.infrastructure.db.modelos import (
     EventoHistoricoModelo,
@@ -90,7 +91,7 @@ def interrupcao_para_dominio(m: InterrupcaoModelo) -> Interrupcao:
 
 
 def operacao_para_dominio(m: OperacaoModelo) -> Operacao:
-    """Exige caminhão (com transportadora), motorista e as quatro coleções já carregados."""
+    """Exige caminhão (com transportadora), motorista, transportadora e as quatro coleções."""
     # A ordem de uma interrupção é a da sua ocorrência (nascem juntas); a data sozinha empata
     # quando duas paradas acontecem no mesmo instante.
     ordem = {o.id: o.ordem for o in m.ocorrencias}
@@ -100,6 +101,7 @@ def operacao_para_dominio(m: OperacaoModelo) -> Operacao:
             id=m.id,
             caminhao=caminhao_para_dominio(m.caminhao),
             motorista=motorista_para_dominio(m.motorista),
+            transportadora=transportadora_para_dominio(m.transportadora),
             carga=Carga(m.descricao_carga, frozenset(m.caracteristicas)),
             tipo=m.tipo,
             chegada_em=m.chegada_em,
@@ -130,6 +132,7 @@ def campos_da_operacao(o: Operacao) -> dict[str, object]:
     return {
         "caminhao_id": o.caminhao.id,
         "motorista_id": o.motorista.id,
+        "transportadora_id": o.transportadora.id,
         "tipo": o.tipo,
         "descricao_carga": o.carga.descricao,
         # Em ordem fixa: o banco guarda uma lista e o domínio um conjunto.

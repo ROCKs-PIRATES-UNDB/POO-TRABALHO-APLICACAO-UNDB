@@ -13,7 +13,7 @@ permissão de chegada e de inspeção entrará quando a D4 for decidida (hoje es
 
 from __future__ import annotations
 
-from app.domain.cadastro import Caminhao, Carga, Funcionario, Motorista
+from app.domain.cadastro import Caminhao, Carga, Funcionario, Motorista, Transportadora
 from app.domain.contexto import Contexto
 from app.domain.operacao import FabricaOperacao, Operacao
 from app.domain.registros import Inspecao, Ocorrencia
@@ -32,6 +32,7 @@ class ServicoDeTriagem:
         *,
         documentacao_regular: bool,
         exige_inspecao: bool = False,
+        transportadora: Transportadora | None = None,
     ) -> Operacao:
         return FabricaOperacao.criar(
             ctx,
@@ -42,12 +43,18 @@ class ServicoDeTriagem:
             documentacao_regular=documentacao_regular,
             exige_inspecao=exige_inspecao,
             responsavel_id=responsavel.id,
+            transportadora=transportadora,
         )
 
     def validar_documentacao(
-        self, operacao: Operacao, regular: bool, responsavel: Funcionario, ctx: Contexto
+        self,
+        operacao: Operacao,
+        regular: bool,
+        responsavel: Funcionario,
+        ctx: Contexto,
+        observacao: str | None = None,
     ) -> Ocorrencia | None:
-        return operacao.validar_documentacao(regular, ctx, responsavel.id)
+        return operacao.validar_documentacao(regular, ctx, responsavel.id, observacao)
 
     def registrar_inspecao(
         self,
