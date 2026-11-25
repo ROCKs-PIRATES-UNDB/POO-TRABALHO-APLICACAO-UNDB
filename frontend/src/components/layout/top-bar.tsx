@@ -1,10 +1,11 @@
 "use client";
 
 import { Plus, Search } from "lucide-react";
+import { useAuth } from "@/auth/auth-provider";
 import { Acao } from "@/components/terminal/actions";
 import { montarHref } from "@/lib/terminal-contexto";
 import { useAgora } from "@/store/use-terminal";
-import { MenuCenario } from "./menu-cenario";
+import { MenuUsuario } from "./menu-usuario";
 
 const diaFormatador = new Intl.DateTimeFormat("pt-BR", {
   weekday: "short",
@@ -31,6 +32,7 @@ function DataHora() {
 }
 
 export function TopBar() {
+  const { pode } = useAuth();
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-line bg-surface px-4">
       <div className="flex items-center gap-3">
@@ -64,12 +66,14 @@ export function TopBar() {
       <span className="hidden text-sm text-t3 lg:inline">
         <DataHora />
       </span>
-      <MenuCenario />
+      <MenuUsuario />
       {/* Ação global (Figma 10 · Shell / Top bar): contornada, 28 px, último item à direita. O formulário abre no Painel. */}
-      <Acao href={montarHref("/dashboard", { registrar: "chegada" })} variante="outline" tamanho="xs">
-        <Plus className="size-4" aria-hidden="true" />
-        <span className="max-sm:sr-only">Registrar chegada</span>
-      </Acao>
+      {pode("registrar_chegada") && (
+        <Acao href={montarHref("/dashboard", { registrar: "chegada" })} variante="outline" tamanho="xs">
+          <Plus className="size-4" aria-hidden="true" />
+          <span className="max-sm:sr-only">Registrar chegada</span>
+        </Acao>
+      )}
     </header>
   );
 }

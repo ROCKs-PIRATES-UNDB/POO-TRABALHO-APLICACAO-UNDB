@@ -1,23 +1,15 @@
 /**
- * Validação do registro de chegada (`OperacaoEntrada` / `CaminhaoEntrada`, api.py).
+ * Validação do formulário de chegada, só para orientar quem digita (o servidor valida de novo
+ * e é a autoridade: 422 vira mensagem no formulário).
  *
- * REGRAS DO BACKEND (reproduzidas): motorista, documento, placa e transportadora
- * são obrigatórios (`min_length=1`, após `strip`); a descrição da carga é
- * obrigatória; ao menos uma característica deve ser informada. O backend não
- * valida o formato da placa (`Caminhao.__post_init__` só faz `strip().upper()`),
- * então aqui também não: uma placa estrangeira ou fora do padrão é aceita.
+ * Reflete o contrato da API v1 (`ChegadaEntrada`): motorista, documento, placa, transportadora e
+ * descrição da carga são obrigatórios; ao menos uma característica; tipo carga ou descarga. A
+ * placa canônica tem de 5 a 8 letras/dígitos (B-13): o servidor remove espaço, ponto, sublinhado
+ * e hífen e devolve a forma normalizada, que é a que as telas exibem.
  *
- * DECISÕES DO FRONT (não são regras de negócio):
- *  - tamanho máximo dos textos, só para proteger o layout (validação técnica);
- *  - `normalizarPlaca`: remove espaços, põe em maiúsculas e, quando a placa
- *    segue o padrão brasileiro (AAA-1234 ou Mercosul AAA-1A23), coloca o hífen,
- *    que é a grafia do cenário inicial. É só consistência de exibição e de
- *    busca ("abc1d23" e "ABC-1D23" viram o mesmo caminhão); nenhuma placa é
- *    recusada por isso. Quando houver API, o backend precisa receber a placa já
- *    normalizada ou aplicar a mesma normalização, porque ele compara o texto
- *    exatamente como chega.
+ * Limites de tamanho dos textos são só proteção de layout.
  */
-import type { NovaOperacao } from "./tipos";
+import type { NovaOperacao } from "@/store/acoes";
 
 export const LIMITES_TEXTO = {
   placa: 12,
@@ -27,17 +19,10 @@ export const LIMITES_TEXTO = {
   descricao_carga: 120,
 } as const;
 
-/** Padrões brasileiros: AAA-1234 (antigo) e AAA-1A23 (Mercosul), com ou sem hífen. Só orienta a grafia. */
-const PLACA_BRASILEIRA = /^([A-Z]{3})-?([0-9][A-Z0-9][0-9]{2})$/;
+/** Forma canônica da placa (B-13): maiúsculas, só letras e dígitos. "abc-1d23" → "ABC1D23". */
+export const normalizarPlaca = (bruta: string): string => bruta.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-const semEspacos = (bruta: string) => bruta.replace(/\s+/g, "").toUpperCase();
-
-/** "abc1d23" → "ABC-1D23". Placa fora do padrão brasileiro volta só em maiúsculas e sem espaços. */
-export function normalizarPlaca(bruta: string): string {
-  const limpa = semEspacos(bruta);
-  const m = PLACA_BRASILEIRA.exec(limpa);
-  return m ? `${m[1]}-${m[2]}` : limpa;
-}
+const PLACA_VALIDA = /^[A-Z0-9]{5,8}$/;
 
 export type CampoNovaOperacao =
   | "nome_motorista"
@@ -76,6 +61,9 @@ export function validarNovaOperacao(d: Omit<NovaOperacao, "tipo"> & { tipo: Nova
   for (const campo of ["placa", "nome_motorista", "documento_motorista", "transportadora", "descricao_carga"] as const) {
     const valor = d[campo].trim();
     if (!valor) erros[campo] = obrigatorio[campo];
+    else if (campo === "placa" && !PLACA_VALIDA.test(normalizarPlaca(valor))) {
+      erros.placa = "A placa deve ter de 5 a 8 letras ou números.";
+    }
     else if (valor.length > LIMITES_TEXTO[campo]) {
       erros[campo] = `Use no máximo ${LIMITES_TEXTO[campo]} caracteres.`;
     }

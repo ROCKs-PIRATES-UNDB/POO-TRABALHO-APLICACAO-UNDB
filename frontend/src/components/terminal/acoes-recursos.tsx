@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ErroDeDominio } from "@/domain";
+import { mensagemDeErro } from "@/api/erros";
+import { useAuth } from "@/auth/auth-provider";
 import type { TerminalCarregado } from "@/lib/terminal-contexto";
 import { avisar } from "@/store/avisos";
 import { useAcoes } from "@/store/use-terminal";
@@ -16,27 +17,29 @@ type T = TerminalCarregado;
 /* ---------- Resolver ocorrência ---------- */
 
 function FormResolver({
+  operacaoId,
   ocorrenciaId,
   tipo,
   fechar,
 }: {
+  operacaoId: string;
   ocorrenciaId: string;
   tipo: TipoOcorrencia;
   fechar: () => void;
 }) {
   const { executar } = useAcoes();
   const [erro, setErro] = useState<string | null>(null);
-  const responsavel = useResponsavel("resolve-occurrence");
+  const responsavel = useResponsavel();
 
-  function enviar(e: React.FormEvent) {
+  async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setErro(null);
     try {
-      const r = executar({ tipo: "resolve-occurrence", ocorrenciaId });
+      const r = await executar({ tipo: "resolve-occurrence", operacaoId, ocorrenciaId });
       avisar("sucesso", r.mensagem);
       fechar();
     } catch (x) {
-      setErro(x instanceof ErroDeDominio ? x.message : "Não foi possível resolver a ocorrência. Tente novamente.");
+      setErro(mensagemDeErro(x, "Não foi possível resolver a ocorrência. Tente novamente."));
     }
   }
 
@@ -61,9 +64,23 @@ function FormResolver({
 }
 
 /** Ação de uma ocorrência aberta (painel de detalhe). */
-export function AcoesOcorrencia({ id, tipo, aberta }: { id: string; tipo: TipoOcorrencia; aberta: boolean }) {
+export function AcoesOcorrencia({
+  id,
+  operacaoId,
+  tipo,
+  aberta,
+}: {
+  id: string;
+  operacaoId: string;
+  tipo: TipoOcorrencia;
+  aberta: boolean;
+}) {
+  const { pode } = useAuth();
   const [aberto, setAberto] = useState(false);
   if (!aberta) return null;
+  if (!pode("resolver_ocorrencia")) {
+    return <p className="text-xs text-t3">Somente a supervisão resolve ocorrências.</p>;
+  }
   return (
     <>
       <BotaoAcao variante="outline" tamanho="lg" onClick={() => setAberto(true)}>
@@ -75,7 +92,7 @@ export function AcoesOcorrencia({ id, tipo, aberta }: { id: string; tipo: TipoOc
         titulo="Resolver ocorrência"
         descricao="Confirme que a situação foi tratada."
       >
-        <FormResolver ocorrenciaId={id} tipo={tipo} fechar={() => setAberto(false)} />
+        <FormResolver operacaoId={operacaoId} ocorrenciaId={id} tipo={tipo} fechar={() => setAberto(false)} />
       </Dialogo>
     </>
   );
@@ -101,17 +118,17 @@ function FormManutencao({
 }) {
   const { executar } = useAcoes();
   const [erro, setErro] = useState<string | null>(null);
-  const responsavel = useResponsavel("maintenance");
+  const responsavel = useResponsavel();
 
-  function enviar(e: React.FormEvent) {
+  async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setErro(null);
     try {
-      const r = executar({ tipo: "maintenance", recurso: { tipo, id }, emManutencao: entrar });
+      const r = await executar({ tipo: "maintenance", recurso: { tipo, id }, emManutencao: entrar, nome });
       avisar(entrar ? "atencao" : "sucesso", r.mensagem);
       fechar();
     } catch (x) {
-      setErro(x instanceof ErroDeDominio ? x.message : "Não foi possível atualizar a manutenção. Tente novamente.");
+      setErro(mensagemDeErro(x, "Não foi possível atualizar a manutenção. Tente novamente."));
     }
   }
 
@@ -147,24 +164,25 @@ function FormInterdicao({
   const [motivo, setMotivo] = useState("");
   const [tentou, setTentou] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const responsavel = useResponsavel("area-interdicao");
+  const responsavel = useResponsavel();
 
-  function enviar(e: React.FormEvent) {
+  async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setTentou(true);
     setErro(null);
     if (interditar && !motivo.trim()) return;
     try {
-      const r = executar({
+      const r = await executar({
         tipo: "area-interdicao",
         areaId,
         interditada: interditar,
         motivo: interditar ? motivo.trim() : null,
+        nome: areaNome,
       });
       avisar(interditar ? "atencao" : "sucesso", r.mensagem);
       fechar();
     } catch (x) {
-      setErro(x instanceof ErroDeDominio ? x.message : "Não foi possível atualizar a área. Tente novamente.");
+      setErro(mensagemDeErro(x, "Não foi possível atualizar a área. Tente novamente."));
     }
   }
 
@@ -201,11 +219,12 @@ function FormInterdicao({
 
 /**
  * Ações de disponibilidade de um recurso (painel de detalhe): manutenção
- * (vaga, doca, equipamento) e interdição da área (vaga, doca). As regras
- * (recurso ocupado, área com recursos em uso) são do domínio; um recurso em
- * uso só mostra o botão desabilitado com o motivo.
+ * (vaga, doca, equipamento) e interdição da área (vaga, doca). Aparecem só para quem tem a
+ * permissão; as regras (recurso ocupado, área com recursos em uso) são do servidor, que
+ * responde 409 com a mensagem. Um recurso em uso mostra o botão desabilitado com o motivo.
  */
 export function AcoesRecurso({ t, tipo, id }: { t: T; tipo: TipoRecurso; id: string }) {
+  const { pode } = useAuth();
   const [aberto, setAberto] = useState<"manutencao" | "area" | null>(null);
 
   const recurso =
@@ -225,18 +244,23 @@ export function AcoesRecurso({ t, tipo, id }: { t: T; tipo: TipoRecurso; id: str
   const emManutencao = recurso.estado === "EM_MANUTENCAO";
   const ocupado = recurso.estado === "OCUPADO";
   const fechar = () => setAberto(null);
+  const podeManutencao = pode("alterar_manutencao");
+  const podeInterdicao = pode("alterar_interdicao");
+  if (!podeManutencao && !podeInterdicao) return null;
 
   return (
     <div className="flex flex-col gap-2">
-      <BotaoAcao variante="outline" tamanho="md" onClick={() => setAberto("manutencao")} disabled={ocupado}>
-        {emManutencao ? "Concluir manutenção" : "Colocar em manutenção"}
-      </BotaoAcao>
-      {ocupado && (
+      {podeManutencao && (
+        <BotaoAcao variante="outline" tamanho="md" onClick={() => setAberto("manutencao")} disabled={ocupado}>
+          {emManutencao ? "Concluir manutenção" : "Colocar em manutenção"}
+        </BotaoAcao>
+      )}
+      {podeManutencao && ocupado && (
         <p className="text-xs text-t3">
           Recurso em uso. A manutenção fica disponível depois que a operação for concluída ou interrompida.
         </p>
       )}
-      {area && (
+      {podeInterdicao && area && (
         <BotaoAcao variante="ghost" tamanho="md" onClick={() => setAberto("area")}>
           {area.interditada ? `Liberar área ${area.nome}` : `Interditar área ${area.nome}`}
         </BotaoAcao>

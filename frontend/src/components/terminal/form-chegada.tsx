@@ -3,24 +3,23 @@
 import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
-import {
-  CARACTERISTICAS,
-  ErroDeDominio,
-  LIMITES_TEXTO,
-  ORDEM_CAMPOS,
-  caminhaoPorPlaca,
-  estadoInicial,
-  normalizarPlaca,
-  responsavelDaAcao,
-  validarNovaOperacao,
-  type CampoNovaOperacao,
-  type NovaOperacao,
-} from "@/domain";
+import { mensagemDeErro } from "@/api/erros";
+import { useAuth } from "@/auth/auth-provider";
+import { ROTULO_FUNCAO } from "@/auth/permissoes";
 import { ContextPanel } from "@/components/layout/context-panel";
+import { CARACTERISTICAS, etapaInicialEsperada } from "@/lib/etapas";
 import { etapaLonga, rotuloCaracteristica } from "@/lib/terminal";
 import { montarHref } from "@/lib/terminal-contexto";
+import {
+  LIMITES_TEXTO,
+  ORDEM_CAMPOS,
+  normalizarPlaca,
+  validarNovaOperacao,
+  type CampoNovaOperacao,
+} from "@/lib/validacao";
+import type { NovaOperacao } from "@/store/acoes";
 import { avisar } from "@/store/avisos";
-import { useAcoes, useEstadoTerminal } from "@/store/use-terminal";
+import { useAcoes, useTerminal } from "@/store/use-terminal";
 import type { CaracteristicaCarga, TipoOperacao } from "@/types/terminal";
 import { BotaoAcao } from "./actions";
 import { CampoTexto, Erro, Escolha, GrupoEscolha } from "./campos";
@@ -50,16 +49,17 @@ const VAZIO: Rascunho = {
 };
 
 const FECHAR = "/dashboard";
-const ROTULO_FUNCAO = { RECEPCAO: "Recepção", INSPETOR: "Inspeção", OPERADOR: "Operação", SUPERVISOR: "Supervisão", ADMINISTRADOR: "Administração" } as const;
 
 /**
- * Painel lateral "Registrar chegada" (Painel). As regras (campos obrigatórios,
- * estado inicial, reaproveitamento do caminhão, responsável) vêm do domínio; aqui só se coletam os dados e se mostram os resultados.
+ * Painel lateral "Registrar chegada" (Painel). As regras (estado inicial, reaproveitamento do
+ * caminhão pela placa, do motorista pelo documento, responsável) são do servidor; aqui só se
+ * coletam os dados e se mostra o resultado.
  * O layout do formulário é HIPÓTESE de design: o Figma aprovado não tem a tela.
  */
 export function FormChegada() {
   const router = useRouter();
-  const estado = useEstadoTerminal();
+  const dados = useTerminal();
+  const { usuario, pode } = useAuth();
   const { executar } = useAcoes();
   const formId = useId();
   const [d, setD] = useState<Rascunho>(VAZIO);
@@ -73,18 +73,11 @@ export function FormChegada() {
   const erros = useMemo(() => validarNovaOperacao(d), [d]);
   const erroDe = (c: CampoNovaOperacao) => (tentou || tocados.has(c) ? erros[c] : undefined);
 
-  const conhecido = useMemo(
-    () => (estado && d.placa.trim() ? caminhaoPorPlaca(estado, d.placa) : null),
-    [estado, d.placa],
-  );
-  const responsavel = useMemo(() => {
-    if (!estado) return null;
-    try {
-      return responsavelDaAcao(estado, "criar-operacao");
-    } catch {
-      return null;
-    }
-  }, [estado]);
+  // Atalho de preenchimento: caminhão com operação ativa na mesma placa (o servidor reaproveita o cadastro).
+  const conhecido = useMemo(() => {
+    const alvo = normalizarPlaca(d.placa);
+    return alvo ? (dados?.terminal.operacoes.find((o) => o.caminhao.placa === alvo)?.caminhao ?? null) : null;
+  }, [dados, d.placa]);
 
   const set = <K extends keyof Rascunho>(campo: K, valor: Rascunho[K]) => setD((a) => ({ ...a, [campo]: valor }));
   const tocar = (c: CampoNovaOperacao) => setTocados((t) => new Set(t).add(c));
@@ -98,9 +91,8 @@ export function FormChegada() {
   });
 
   /**
-   * Ao sair do campo, a placa volta na grafia do terminal (AAA-1A23, quando
-   * segue o padrão brasileiro). Com placa já cadastrada, completa o que ainda
-   * estiver vazio com o cadastro existente.
+   * Ao sair do campo, a placa volta na forma canônica do servidor (maiúsculas, sem separadores).
+   * Com caminhão já conhecido, completa o que ainda estiver vazio.
    */
   const aoSairDaPlaca = () => {
     tocar("placa");
@@ -128,11 +120,11 @@ export function FormChegada() {
       return { ...a, caracteristicas: proximas };
     });
 
-  const etapaPendente = etapaLonga(estadoInicial(false, false));
-  const etapaRegular = etapaLonga(estadoInicial(true, d.exige_inspecao));
+  const etapaPendente = etapaLonga(etapaInicialEsperada(false, false));
+  const etapaRegular = etapaLonga(etapaInicialEsperada(true, d.exige_inspecao));
   const etapaInicial = d.documentacao_regular ? etapaRegular : etapaPendente;
 
-  function enviar(e: React.FormEvent) {
+  async function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (enviando) return;
     setTentou(true);
@@ -144,7 +136,7 @@ export function FormChegada() {
     }
     setEnviando(true);
     try {
-      const dados: NovaOperacao = {
+      const nova: NovaOperacao = {
         nome_motorista: d.nome_motorista,
         documento_motorista: d.documento_motorista,
         placa: d.placa,
@@ -155,16 +147,16 @@ export function FormChegada() {
         documentacao_regular: d.documentacao_regular,
         exige_inspecao: d.documentacao_regular && d.exige_inspecao,
       };
-      const r = executar({ tipo: "criar-operacao", dados });
+      const r = await executar({ tipo: "criar-operacao", dados: nova });
       const placa = normalizarPlaca(d.placa);
-      avisar("sucesso", `${r.mensagem} Etapa: ${etapaInicial}.`, {
+      avisar("sucesso", r.mensagem, {
         rotulo: "Abrir caminhão",
         href: montarHref("/fila", { caminhao: placa }),
       });
       router.push(FECHAR, { scroll: false });
     } catch (x) {
       setEnviando(false);
-      setErroGeral(x instanceof ErroDeDominio ? x.message : "Não foi possível registrar a chegada. Tente novamente.");
+      setErroGeral(mensagemDeErro(x, "Não foi possível registrar a chegada. Tente novamente."));
     }
   }
 
@@ -199,8 +191,8 @@ export function FormChegada() {
           <p className="-mt-2 flex items-start gap-1.5 rounded-ds-lg bg-selected px-3 py-2 text-xs text-t1">
             <Info className="mt-px size-3.5 shrink-0 text-brand" aria-hidden="true" />
             <span>
-              Caminhão já cadastrado ({conhecido.motorista.nome}, {conhecido.transportadora.nome}). O cadastro
-              existente é mantido.
+              Caminhão com operação em andamento ({conhecido.motorista.nome}, {conhecido.transportadora.nome}).
+              O servidor reaproveita o cadastro do caminhão e do motorista (pelo documento).
             </span>
           </p>
         )}
@@ -232,13 +224,11 @@ export function FormChegada() {
 
         <GrupoEscolha legenda="Características da carga" erro={erroDe("caracteristicas")}>
           {CARACTERISTICAS.map((c, i) => {
-            const peso = estado?.politica.pesos[c];
             return (
               <Escolha
                 key={c}
                 tipo="checkbox"
                 rotulo={rotuloCaracteristica(c)}
-                lateral={peso ? `+${peso} pts` : undefined}
                 checked={d.caracteristicas.includes(c)}
                 onChange={() => alternarCaracteristica(c)}
                 onBlur={() => tocar("caracteristicas")}
@@ -282,11 +272,11 @@ export function FormChegada() {
               <dt>Etapa inicial</dt>
               <dd className="font-medium text-t1">{etapaInicial}</dd>
             </div>
-            {responsavel && (
+            {usuario && (
               <div className="flex justify-between gap-3">
                 <dt>Registrado por</dt>
                 <dd className="font-medium text-t1">
-                  {responsavel.nome} · {ROTULO_FUNCAO[responsavel.funcao]}
+                  {usuario.nome} · {ROTULO_FUNCAO[usuario.funcao]}
                 </dd>
               </div>
             )}
@@ -295,7 +285,7 @@ export function FormChegada() {
             <BotaoAcao variante="ghost" tamanho="lg" onClick={() => router.push(FECHAR, { scroll: false })}>
               Cancelar
             </BotaoAcao>
-            <BotaoAcao type="submit" variante="primary" tamanho="lg" disabled={enviando || !estado}>
+            <BotaoAcao type="submit" variante="primary" tamanho="lg" disabled={enviando || !pode("registrar_chegada")}>
               {enviando ? "Registrando…" : "Registrar chegada"}
             </BotaoAcao>
           </div>

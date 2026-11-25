@@ -2,23 +2,31 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, LayoutGrid, ListOrdered, type LucideIcon } from "lucide-react";
+import { BarChart3, LayoutDashboard, LayoutGrid, ListOrdered, Users, type LucideIcon } from "lucide-react";
+import { useAuth } from "@/auth/auth-provider";
+import type { Permissao } from "@/auth/permissoes";
 import { cn } from "@/lib/utils";
 
 interface Item {
   href: string;
   rotulo: string;
   icone: LucideIcon;
+  /** Só aparece para quem tem a permissão. */
+  permissao?: Permissao;
 }
 
-const OPERACAO: Item[] = [
+const ITENS: Item[] = [
   { href: "/dashboard", rotulo: "Painel", icone: LayoutDashboard },
   { href: "/fila", rotulo: "Fila", icone: ListOrdered },
   { href: "/patio", rotulo: "Pátio e docas", icone: LayoutGrid },
+  { href: "/relatorios", rotulo: "Relatórios", icone: BarChart3 },
+  { href: "/funcionarios", rotulo: "Funcionários", icone: Users, permissao: "gerenciar_funcionarios" },
 ];
 
 export function SidebarNav() {
   const pathname = usePathname();
+  const { pode } = useAuth();
+  const OPERACAO = ITENS.filter((i) => !i.permissao || pode(i.permissao));
   return (
     <>
     <nav

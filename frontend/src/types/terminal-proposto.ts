@@ -1,17 +1,11 @@
 /**
- * PROPOSTA DE CONTRATO FUTURO — NÃO EXISTE NA API ATUAL (backend, commit b16a874).
+ * Extensões do modelo de exibição para campos que o design aprovado no Figma usa e que a API v1
+ * NÃO envia. Na integração real esses campos ficam `null` (ou ausentes) e as telas funcionam
+ * sem eles; nada é calculado no navegador para preenchê-los (isso seria regra de negócio).
+ * Os campos que continuam só como proposta de contrato estão em `docs/contrato-api-proposto.md`
+ * e em `docs/integracao-api.md` (seção "O que a API não fornece").
  *
- * Tudo o que está neste arquivo foi acrescentado para que os mocks alimentem as
- * telas aprovadas no Figma (wireframes A1, A2, B1, B2 e B3). São campos que o
- * design precisa e que o backend hoje não envia. Eles servem de referência
- * para a conversa com o responsável pelo back-end e dependem da definição dele
- * (DEPENDE DO BACK-END). Nada aqui é regra de negócio confirmada.
- *
- * Convenções:
- *  - os tipos de `terminal.ts` continuam descrevendo a API atual, sem alteração;
- *  - cada interface abaixo ESTENDE o tipo atual e acrescenta só campos novos;
- *  - o documento `docs/contrato-api-proposto.md` lista cada campo, o formato
- *    esperado por tela e exemplos de payload.
+ * O contrato HTTP real está em `src/api/contrato.ts` (gerado do OpenAPI).
  */
 import type {
   Area,
@@ -91,10 +85,7 @@ export interface RecursosProposta {
 /** Campos acrescentados à operação. Todos opcionais para tolerar a API atual. */
 export interface OperacaoProposta extends Operacao {
   /**
-   * PROPOSTA — ILUSTRATIVO. Duração estimada da operação, em minutos. O
-   * backend não tem esse conceito; o valor dos mocks é inventado para
-   * demonstrar a barra de progresso e SEMPRE deve aparecer identificado como
-   * estimativa simulada.
+   * Duração estimada da operação, em minutos. A API não tem esse conceito: sempre `null`.
    */
   duracao_estimada_minutos: number | null;
 }

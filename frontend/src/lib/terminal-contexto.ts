@@ -7,7 +7,7 @@
  * com fallback para a API atual: sem eles a tela continua funcionando, só com
  * menos informação.
  */
-import type { Terminal } from "@/store/selecionar";
+import type { Terminal } from "@/store/terminal-modelo";
 import type { LigacaoOcorrencia } from "@/components/terminal/details";
 import type { ContextoRecursos } from "@/components/terminal/recurso-views";
 import {
@@ -32,7 +32,7 @@ const ORDEM_SEVERIDADE: SeveridadeOcorrencia[] = ["baixa", "media", "alta", "cri
 const maior = (a: SeveridadeOcorrencia, b: SeveridadeOcorrencia) =>
   ORDEM_SEVERIDADE.indexOf(a) >= ORDEM_SEVERIDADE.indexOf(b) ? a : b;
 
-import { juntar } from "@/domain/derivados";
+import { juntar } from "@/lib/etapas";
 
 export { juntar };
 

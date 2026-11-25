@@ -221,7 +221,7 @@ export function PainelOcorrencia({ t, o, modo }: { t: T; o: OcorrenciaProposta; 
       consulta={consulta}
       linkPatio={noPatio ? undefined : montarHref("/patio", { ocorrencia: o.id, origem: "painel" })}
       voltarPainel={noPatio && modo.base.origem === "painel" ? montarHref("/dashboard", { ocorrencia: o.id }) : undefined}
-      acoes={<AcoesOcorrencia id={o.id} tipo={o.tipo} aberta={o.estado === "ABERTA"} />}
+      acoes={<AcoesOcorrencia id={o.id} operacaoId={o.operacao_id} tipo={o.tipo} aberta={o.estado === "ABERTA"} />}
     />
   );
 }

@@ -1,10 +1,11 @@
 /**
- * Contrato de dados do terminal, espelhando as respostas de `api.py`
- * (backend, commit b16a874). Campos em snake_case e valores de enum idênticos
- * aos serializados pela API:
- *  - enums com valor textual saem como valor ("carga", "frágil", "critica");
- *  - enums automáticos saem como NOME ("NO_PATIO", "LIVRE").
- * Nada aqui foi inventado: o que o backend não envia não aparece nestes tipos.
+ * Modelo de exibição do terminal (o que as telas consomem).
+ *
+ * O contrato HTTP real está em `src/api/contrato.ts` (gerado do OpenAPI da API v1). Estes tipos
+ * são montados a partir dele por `src/api/adaptadores.ts`: a operação traz o caminhão com o
+ * motorista e a transportadora DA VIAGEM, recursos aninhados vêm da mesma instância de
+ * `/resources`, e campos que a API não envia ficam `null` (nunca inventados).
+ * Valores de enum são idênticos aos da API ("carga", "frágil", "NO_PATIO", "LIVRE").
  */
 
 export type UUID = string;
@@ -59,7 +60,8 @@ export type TipoOcorrencia =
   | "ACIDENTE"
   | "AREA_INTERDITADA"
   | "ATRASO"
-  | "CANCELAMENTO";
+  | "CANCELAMENTO"
+  | "CAMINHAO_COM_PROBLEMA";
 
 export type TipoEvento =
   | "MUDANCA_ESTADO"
@@ -68,14 +70,8 @@ export type TipoEvento =
   | "INSPECAO"
   | "OPERACAO_INICIADA"
   | "OPERACAO_FINALIZADA"
-  /**
-   * SÓ DO FRONT/STORE: o backend não tem este tipo (`TipoEvento` em main.py) nem
-   * grava evento na chegada. A store o registra ao criar a operação para que o
-   * histórico local mostre quando e por quem a chegada foi registrada. Proposta
-   * ao backend em docs/contrato-api-proposto.md; ao integrar a API, o front
-   * continua gerando este evento enquanto o backend não o enviar.
-   */
-  | "CHEGADA";
+  | "CHEGADA"
+  | "DOCUMENTACAO";
 
 /** Valores aceitos em `recurso_tipo` de uma ocorrência. */
 export type RecursoTipo = "area" | "vaga" | "doca" | "equipment";
@@ -139,15 +135,18 @@ export interface EventoHistorico {
   id: UUID;
   tipo: TipoEvento;
   ocorrido_em: ISODateTime;
-  responsavel_id: UUID;
+  /** `null` quando o evento não tem responsável (ex.: gerado pelo sistema). */
+  responsavel_id: UUID | null;
   descricao: string;
   estado_anterior: EstadoCaminhao | null;
   estado_novo: EstadoCaminhao | null;
 }
 
 export interface Inspecao {
+  id: UUID;
   resultado: string;
-  responsavel_id: UUID;
+  aprovado: boolean;
+  responsavel_id: UUID | null;
   realizada_em: ISODateTime;
 }
 
@@ -155,7 +154,7 @@ export interface Ocorrencia {
   id: UUID;
   tipo: TipoOcorrencia;
   descricao: string;
-  responsavel_id: UUID;
+  responsavel_id: UUID | null;
   criada_em: ISODateTime;
   estado: EstadoOcorrencia;
   resolvida_em: ISODateTime | null;
@@ -193,6 +192,7 @@ export interface Operacao {
   vaga: Vaga | null;
   doca: Doca | null;
   equipamento: Equipamento | null;
+  /** Responsável pela última ação (`responsavel_id` da API). */
   funcionario_responsavel_id: UUID | null;
   iniciada_em: ISODateTime | null;
   finalizada_em: ISODateTime | null;
@@ -208,12 +208,7 @@ export interface Operacao {
 /** Fator estruturado de `GET /api/queue`. */
 export type FatorFila =
   | { tipo: "caracteristica"; caracteristica: CaracteristicaCarga; peso: number }
-  | {
-      tipo: "tempo_espera";
-      minutos: number;
-      bonus_por_minuto: number;
-      pontos: number;
-    };
+  | { tipo: "tempo_espera"; minutos: number; pontos: number };
 
 /** Item de `GET /api/queue`. A ordem e a posição são definidas pelo backend. */
 export interface ItemFila {
@@ -242,10 +237,11 @@ export interface DashboardResumo {
 
 /** `GET /api/reports/timings`. */
 export interface RelatorioTempos {
-  media_espera_minutos: number;
-  media_operacao_minutos: number;
+  /** `null` quando não há operações no período. */
+  media_espera_minutos: number | null;
+  media_operacao_minutos: number | null;
+  /** A API não informa média por etapa: fica vazio. */
   media_por_etapa_minutos: Partial<Record<EstadoCaminhao, number>>;
-  amostras: { espera: number; operacao: number };
 }
 
 /** `GET /api/resources`. */

@@ -63,6 +63,7 @@ export const ROTULO_TIPO_OCORRENCIA: Record<TipoOcorrencia, string> = {
   AREA_INTERDITADA: "Área interditada",
   ATRASO: "Atraso",
   CANCELAMENTO: "Cancelamento",
+  CAMINHAO_COM_PROBLEMA: "Caminhão com problema",
 };
 
 export const ROTULO_IMPACTO: Record<ImpactoOcorrencia, string> = {

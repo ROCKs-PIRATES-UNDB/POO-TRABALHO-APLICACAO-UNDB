@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:dominio": "tsx --test src/domain/*.test.ts"
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "contrato": "node scripts/gerar-contrato.mjs",
+    "contrato:verificar": "node scripts/gerar-contrato.mjs --verificar",
+    "test:integracao": "tsx --test tests-integracao/*.test.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",
