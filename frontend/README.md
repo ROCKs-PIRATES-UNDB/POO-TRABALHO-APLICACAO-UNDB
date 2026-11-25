@@ -30,7 +30,7 @@ Repositórios (SQL)
 Banco de dados (SQLite / PostgreSQL)
 ```
 
-O front consome a API do back-end. Enquanto ela não está pronta, os dados são simulados na pasta `src/mocks`.
+O front consome a API real do back-end (`server/`, FastAPI + PostgreSQL), com login e permissões por função. Não há dados simulados na aplicação; mocks existem apenas nos testes. Detalhes em [`docs/integracao-api.md`](docs/integracao-api.md).
 
 ---
 
@@ -65,22 +65,24 @@ O front consome a API do back-end. Enquanto ela não está pronta, os dados são
 | 8 | Ocorrências | `/ocorrencias` | `app/ocorrencias` |
 | 9 | Relatórios | `/relatorios` | `app/relatorios` |
 
-### Estado atual do MVP
+### Estado atual
 
-Implementadas até agora, com **dados simulados** (ainda sem integração com o back-end):
+Todas as telas consomem a API real (`/api/v1`). O acesso exige login; a interface mostra só o que as `permissoes` devolvidas por `/auth/me` permitem, e o back-end continua sendo a autoridade.
 
-| Tela | Rota | Observação |
+| Tela | Rota | Quem vê |
 |---|---|---|
-| Painel | `/dashboard` | Ocorrências abertas, fluxo por etapa, docas e próximos da fila. `/` redireciona para cá |
-| Fila de atendimento | `/fila` | Ordem e pontuação vêm do back-end (simuladas); busca por placa |
-| Pátio e docas | `/patio` | Vagas, docas e equipamentos com filtro por estado. Inclui as docas, então `/docas` não é uma tela separada neste MVP |
+| Login | `/login` | público |
+| Painel | `/dashboard` (`/` redireciona) | todos |
+| Fila de atendimento | `/fila` | todos |
+| Pátio, docas, equipamentos, ocorrências e operações | `/patio` | todos; ações conforme a função |
+| Relatórios por período | `/relatorios` | todos |
+| Funcionários | `/funcionarios` | administrador |
 
-- Selecionar um item abre o painel contextual (a seleção fica na URL, por exemplo `?caminhao=FGH-2J34`); `Esc` fecha.
-- As telas ficam em `src/app/(terminal)/`, que aplica o layout comum (barra superior e menu lateral).
-- Nenhuma ação executa operação real: ações previstas pelo back-end aparecem só como informação.
-- As demais telas da tabela acima ainda não foram implementadas.
+- Selecionar um item abre o painel contextual (a seleção fica na URL); `Esc` fecha.
+- Chegada, documentação, inspeção, entrada, prévia de alocação, início/retomada, interrupção, cancelamento, finalização, liberação, ocorrências, manutenção e interdição executam no back-end e atualizam os dados em seguida.
+- Os dados são relidos a cada 30 s e após cada ação; se o servidor ficar indisponível, a tela mantém os últimos dados e avisa que estão desatualizados.
 
-Camadas dos dados: `types/` (contrato da API) → `mocks/` → `services/` (trocável por chamadas à API) → `lib/` (rótulos e formatação, sem regra de negócio) → componentes.
+Camadas: `api/` (cliente HTTP, sessão, erros, serviços por endpoint, tipos gerados do OpenAPI) → `store/` (leitura do servidor, ações) → `auth/` (sessão e permissões) → `lib/` (rótulos e formatação, sem regra de negócio) → componentes.
 
 ---
 
@@ -88,7 +90,9 @@ Camadas dos dados: `types/` (contrato da API) → `mocks/` → `services/` (troc
 
 ```
 frontend/
-├── docs/                    ← contrato-api-proposto.md (campos propostos ao back-end)
+├── docs/                    ← integracao-api.md (arquitetura, limitações e testes)
+├── scripts/                 ← gerar-contrato.mjs (tipos a partir do OpenAPI)
+├── tests-integracao/        ← testes contra o back-end real
 ├── public/                  ← arquivos estáticos
 └── src/
     ├── app/                 ← telas (cada pasta vira uma rota)
@@ -107,10 +111,11 @@ frontend/
     ├── components/
     │   ├── ui/              ← componentes base (shadcn/ui)
     │   └── layout/          ← sidebar, header
-    ├── services/            ← chamadas à API
+    ├── api/                 ← cliente HTTP, sessão, serviços e tipos do contrato
+    ├── auth/                ← sessão, rota protegida e permissões
+    ├── store/               ← dados do servidor e ações
     ├── types/               ← tipos e enums do domínio
     ├── lib/                 ← utilitários e formatadores
-    └── mocks/               ← dados simulados
 ```
 
 ---
@@ -124,14 +129,17 @@ frontend/
 git clone https://github.com/JhonataGamaFerreira/POO-TRABALHO-APLICACAO-UNDB.git
 cd POO-TRABALHO-APLICACAO-UNDB
 
-# 2. Entrar na branch do front
-git checkout Front-End
+# 2. Entrar na branch da integração
+git checkout feat/integracao-final
 
 # 3. Instalar as dependências
 cd frontend
 npm install
 
-# 4. Rodar em desenvolvimento
+# 4. Subir o back-end (ver server/README.md) e apontar o front para ele
+echo 'NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1' > .env.local
+
+# 5. Rodar em desenvolvimento
 npm run dev
 ```
 
@@ -145,6 +153,10 @@ Acesse **http://localhost:3000**.
 | `npm run build` | Build de produção |
 | `npm run start` | Executa o build de produção |
 | `npm run lint` | Verifica o código com ESLint |
+| `npm test` | Testes unitários (sem rede) |
+| `npm run test:integracao` | Testes contra o back-end real (ver `docs/integracao-api.md`) |
+| `npm run contrato` | Regenera `src/api/contrato.ts` a partir de `server/docs/openapi-v1.json` |
+| `npm run contrato:verificar` | Falha se o contrato gerado estiver desatualizado |
 
 ---
 

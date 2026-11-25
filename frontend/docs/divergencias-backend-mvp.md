@@ -1,3 +1,5 @@
+> **OBSOLETO (Etapa 6).** As divergências abaixo se referiam ao back-end legado (`b16a874`) e ao motor local do MVP, ambos substituídos. Veja `docs/integracao-api.md`. Mantido apenas como histórico.
+
 # Divergências front-end × back-end (MVP · Etapa 3)
 
 > **Para alinhamento com o responsável pelo back-end (Jhonata).** O front-end do MVP funciona sozinho,

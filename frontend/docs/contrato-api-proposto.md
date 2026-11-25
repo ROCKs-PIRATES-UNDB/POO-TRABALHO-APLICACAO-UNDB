@@ -1,3 +1,5 @@
+> **OBSOLETO (Etapa 6).** Este documento era uma proposta anterior ao back-end real. O contrato vigente é `server/docs/contrato-api-v1-frontend.md` e `server/docs/openapi-v1.json`; as limitações atuais estão em `docs/integracao-api.md`. Mantido apenas como histórico.
+
 # Contrato de dados proposto — front-end × back-end
 
 > **Status: PROPOSTA para discussão com o responsável pelo back-end (Jhonata).**
