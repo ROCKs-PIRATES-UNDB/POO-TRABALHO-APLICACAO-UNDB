@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, LayoutDashboard, LayoutGrid, ListOrdered, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, LayoutDashboard, LayoutGrid, ListOrdered, TriangleAlert, Users, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/auth/auth-provider";
 import type { Permissao } from "@/auth/permissoes";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ const ITENS: Item[] = [
   { href: "/dashboard", rotulo: "Painel", icone: LayoutDashboard },
   { href: "/fila", rotulo: "Fila", icone: ListOrdered },
   { href: "/patio", rotulo: "Pátio e docas", icone: LayoutGrid },
+  { href: "/ocorrencias", rotulo: "Ocorrências", icone: TriangleAlert },
   { href: "/relatorios", rotulo: "Relatórios", icone: BarChart3 },
   { href: "/funcionarios", rotulo: "Funcionários", icone: Users, permissao: "gerenciar_funcionarios" },
 ];

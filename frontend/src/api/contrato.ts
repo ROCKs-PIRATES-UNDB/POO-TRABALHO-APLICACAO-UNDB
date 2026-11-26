@@ -253,6 +253,11 @@ export interface OcorrenciaEntrada {
   tipo: TipoOcorrencia;
 }
 
+export interface OcorrenciaGlobalResposta {
+  ocorrencia: OcorrenciaResposta;
+  operacao: OperacaoDaOcorrencia;
+}
+
 export interface OcorrenciaResposta {
   criada_em: string;
   descricao: string;
@@ -266,6 +271,24 @@ export interface OcorrenciaResposta {
   responsavel_id: string | null;
   severidade: SeveridadeOcorrencia;
   tipo: TipoOcorrencia;
+}
+
+export interface OcorrenciasResposta {
+  abertas: number;
+  deslocamento: number;
+  itens: OcorrenciaGlobalResposta[];
+  limite: number;
+  resolvidas: number;
+  total: number;
+}
+
+export interface OperacaoDaOcorrencia {
+  cancelada: boolean;
+  estado: EstadoCaminhao;
+  id: string;
+  placa: string;
+  tipo: TipoOperacao;
+  transportadora: string;
 }
 
 export interface OperacaoResposta {

@@ -58,6 +58,64 @@ export function OccurrenceRow({
   );
 }
 
+/**
+ * Linha da lista global de ocorrências (E6.2). Mesma superfície do Occurrence Row; o estado da
+ * ocorrência vai SEMPRE em texto (Aberta/Resolvida), nunca só em cor ou ícone.
+ */
+export function OcorrenciaGlobalRow({
+  href,
+  selecionado,
+  nivel,
+  rotuloSeveridade,
+  aberta,
+  titulo,
+  descricao,
+  placa,
+  operacao,
+  registrada,
+}: {
+  href: string;
+  selecionado: boolean;
+  nivel: NivelVisual;
+  rotuloSeveridade: string;
+  aberta: boolean;
+  titulo: string;
+  descricao: string;
+  placa: string;
+  /** Estado da operação relacionada ("Finalizado", "No pátio"…). */
+  operacao: string;
+  /** Data e hora do registro, já formatadas. */
+  registrada: string;
+}) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={selecionado ? "true" : undefined}
+      className={cn(
+        "relative flex flex-col items-start gap-2 border-b border-line px-5 py-4 transition-colors last:border-b-0 sm:flex-row sm:items-center sm:gap-6",
+        "hover:bg-canvas active:bg-selected",
+        selecionado && ["bg-selected hover:bg-selected", barraSelecao],
+      )}
+    >
+      <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 sm:w-[110px] sm:flex-col sm:items-start">
+        <SeverityIndicator nivel={nivel} rotulo={rotuloSeveridade} />
+        <Badge variant={aberta ? "attention" : "neutral"}>{aberta ? "Aberta" : "Resolvida"}</Badge>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-semibold text-t1">{titulo}</p>
+        <p className="truncate text-sm text-t2">{descricao}</p>
+        <p className="mt-0.5 text-xs text-t3">Operação: {operacao}</p>
+      </div>
+      <div className="flex shrink-0 flex-row items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0">
+        <span className="font-mono text-xl font-medium text-t1">{placa}</span>
+        <span className="text-xs text-t3">{registrada}</span>
+      </div>
+      <ChevronRight className="size-5 shrink-0 text-brand" aria-hidden="true" />
+    </Link>
+  );
+}
+
 /** Truck Row (DS 09.10): linha de caminhão em lista de fila. */
 export function TruckRow({
   href,

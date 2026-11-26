@@ -21,11 +21,13 @@ function FormResolver({
   ocorrenciaId,
   tipo,
   fechar,
+  aoResolver,
 }: {
   operacaoId: string;
   ocorrenciaId: string;
   tipo: TipoOcorrencia;
   fechar: () => void;
+  aoResolver?: () => void;
 }) {
   const { executar } = useAcoes();
   const [erro, setErro] = useState<string | null>(null);
@@ -38,8 +40,13 @@ function FormResolver({
       const r = await executar({ tipo: "resolve-occurrence", operacaoId, ocorrenciaId });
       avisar("sucesso", r.mensagem);
       fechar();
+      aoResolver?.();
     } catch (x) {
-      setErro(mensagemDeErro(x, "Não foi possível resolver a ocorrência. Tente novamente."));
+      const mensagem = mensagemDeErro(x, "Não foi possível resolver a ocorrência. Tente novamente.");
+      setErro(mensagem);
+      // Na lista global, um conflito (outra pessoa resolveu antes) relê a lista e o painel pode
+      // sumir junto com o diálogo; o aviso garante que a mensagem do servidor não se perca.
+      if (aoResolver) avisar("erro", mensagem);
     }
   }
 
@@ -69,11 +76,14 @@ export function AcoesOcorrencia({
   operacaoId,
   tipo,
   aberta,
+  aoResolver,
 }: {
   id: string;
   operacaoId: string;
   tipo: TipoOcorrencia;
   aberta: boolean;
+  /** Chamado depois que o servidor confirmou a resolução (a tela relê a lista). */
+  aoResolver?: () => void;
 }) {
   const { pode } = useAuth();
   const [aberto, setAberto] = useState(false);
@@ -92,7 +102,7 @@ export function AcoesOcorrencia({
         titulo="Resolver ocorrência"
         descricao="Confirme que a situação foi tratada."
       >
-        <FormResolver operacaoId={operacaoId} ocorrenciaId={id} tipo={tipo} fechar={() => setAberto(false)} />
+        <FormResolver operacaoId={operacaoId} ocorrenciaId={id} tipo={tipo} fechar={() => setAberto(false)} aoResolver={aoResolver} />
       </Dialogo>
     </>
   );

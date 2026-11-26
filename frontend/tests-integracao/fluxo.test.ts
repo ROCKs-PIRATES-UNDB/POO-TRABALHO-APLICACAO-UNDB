@@ -332,6 +332,13 @@ describe("integração Front ↔ API real", () => {
       assert.equal(r.estado, "EM_OPERACAO");
     });
 
+    test("E6.2 · registra uma ocorrência durante a operação (EM_OPERACAO)", async () => {
+      como("recepcao");
+      const op = await executar({ tipo: "occurrence", operacaoId: id, ocorrencia: { tipo: "CAMINHAO_COM_PROBLEMA", descricao: `Lacre solto ${sufixo}`, severidade: "media", impacto: "outro" } });
+      assert.match(op.mensagem, /Ocorrência registrada/);
+      assert.equal((await operacoesApi.consultarOperacao(id)).estado, "EM_OPERACAO");
+    });
+
     test("finalizar leva a AGUARDANDO_LIBERACAO e devolve os recursos; liberar finaliza", async () => {
       como("operador");
       const op = await operacoesApi.finalizarOperacao(id);
@@ -344,6 +351,49 @@ describe("integração Front ↔ API real", () => {
       const final = await operacoesApi.liberarCaminhao(id);
       assert.equal(final.estado, "FINALIZADO");
       assert.ok(final.finalizada_em);
+    });
+
+    test("E6.2 · gestão global: a ocorrência da operação FINALIZADA é consultada, resolvida e continua registrada", async () => {
+      como("supervisor");
+      const op = await operacoesApi.consultarOperacao(id);
+      assert.equal(op.estado, "FINALIZADO");
+      const alvo = op.ocorrencias.find((o) => o.descricao === `Lacre solto ${sufixo}`);
+      assert.ok(alvo && alvo.estado === "ABERTA");
+
+      const abertas = await gestaoApi.listarOcorrencias({ estado: "ABERTA", placa: op.caminhao.placa });
+      const item = abertas.itens.find((i) => i.ocorrencia.id === alvo.id);
+      assert.ok(item, "a ocorrência aparece na consulta global mesmo com a operação finalizada");
+      assert.equal(item.operacao.id, id);
+      assert.equal(item.operacao.estado, "FINALIZADO");
+      assert.equal(item.operacao.placa, op.caminhao.placa);
+      const antes = await gestaoApi.listarOcorrencias({});
+
+      // Autorização no servidor: quem não é da supervisão leva 403, e a ocorrência segue aberta.
+      for (const chave of ["recepcao", "inspetor", "operador"]) {
+        como(chave);
+        await assert.rejects(operacoesApi.resolverOcorrencia(id, alvo.id), falhaCom(403));
+      }
+      como("supervisor");
+      await executar({ tipo: "resolve-occurrence", operacaoId: id, ocorrenciaId: alvo.id });
+      const depois = await gestaoApi.listarOcorrencias({});
+      const resolvida = depois.itens.find((i) => i.ocorrencia.id === alvo.id);
+      assert.equal(resolvida?.ocorrencia.estado, "RESOLVIDA");
+      assert.ok(resolvida?.ocorrencia.resolvida_em);
+      assert.equal(resolvida?.ocorrencia.resolvida_por, usuarios.get("supervisor")!.usuario.id);
+      assert.equal(depois.abertas, antes.abertas - 1);
+      assert.equal(depois.resolvidas, antes.resolvidas + 1);
+      assert.equal((await operacoesApi.consultarOperacao(id)).estado, "FINALIZADO", "resolver não mexe na etapa");
+      assert.ok(!(await gestaoApi.listarOcorrencias({ estado: "ABERTA", placa: op.caminhao.placa })).itens.some((i) => i.ocorrencia.id === alvo.id));
+      assert.ok((await gestaoApi.listarOcorrencias({ estado: "RESOLVIDA", placa: op.caminhao.placa })).itens.some((i) => i.ocorrencia.id === alvo.id), "continua consultável");
+      await assert.rejects(operacoesApi.resolverOcorrencia(id, alvo.id), falhaCom(409));
+    });
+
+    test("E6.2 · consulta global: sem sessão é 401; filtro inválido é 422", async () => {
+      limparSessao();
+      await assert.rejects(gestaoApi.listarOcorrencias({}), falhaCom(401));
+      como("recepcao");
+      await assert.rejects(gestaoApi.listarOcorrencias({ limite: 0 }), falhaCom(422));
+      assert.ok((await gestaoApi.listarOcorrencias({ limite: 1 })).itens.length <= 1);
     });
 
     test("a mesma placa em outra grafia reaproveita o caminhão; a transportadora é da viagem", async () => {
