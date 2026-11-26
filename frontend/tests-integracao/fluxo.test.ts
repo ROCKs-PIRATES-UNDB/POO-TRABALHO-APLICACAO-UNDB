@@ -189,6 +189,39 @@ describe("integração Front ↔ API real", () => {
       await operacoesApi.cancelarOperacao(noPatio.id, { motivo: "limpeza do teste" }).catch(() => undefined);
     });
 
+    test("matriz completa: para cada função e ação, 'a UI oferece' coincide com 'o servidor não responde 403'", async () => {
+      // Operação já FINALIZADA: quem tem permissão recebe 409 (estado), quem não tem recebe 403, e nada muda.
+      como("recepcao");
+      const op0 = await chegada();
+      await operacoesApi.cancelarOperacao(op0.id, { motivo: "matriz de permissões" });
+      const final = await operacoesApi.liberarCaminhao(op0.id);
+      assert.equal(final.estado, "FINALIZADO");
+      const chamadas: Record<string, (id: string) => Promise<unknown>> = {
+        documentation: (id) => operacoesApi.validarDocumentacao(id, { regular: true }),
+        inspection: (id) => operacoesApi.registrarInspecao(id, { resultado: "x", aprovado: true }),
+        "yard-entry": (id) => operacoesApi.autorizarEntrada(id, { vaga_id: "00000000-0000-0000-0000-000000000000" }),
+        start: (id) => operacoesApi.iniciarOperacao(id),
+        interrupt: (id) => operacoesApi.interromperOperacao(id, { descricao: "x" }),
+        cancel: (id) => operacoesApi.cancelarOperacao(id, { motivo: "x" }),
+        finish: (id) => operacoesApi.finalizarOperacao(id),
+        release: (id) => operacoesApi.liberarCaminhao(id),
+      };
+      const divergencias: string[] = [];
+      for (const chave of ["recepcao", "inspetor", "operador", "supervisor", "admin"]) {
+        const permitidas = pode(chave);
+        for (const [acao, chamar] of Object.entries(chamadas)) {
+          como(chave);
+          const esperadoPelaUI = permitidas(PERMISSAO_DA_ACAO[acao as keyof typeof PERMISSAO_DA_ACAO]);
+          const status = await chamar(final.id).then(() => 200, (e: unknown) => (e instanceof ErroApi ? e.status : -1));
+          const servidorNegou = status === 403;
+          if (servidorNegou === esperadoPelaUI) divergencias.push(`${chave}/${acao}: UI ${esperadoPelaUI ? "oferece" : "esconde"}, servidor ${status}`);
+        }
+      }
+      assert.deepEqual(divergencias, []);
+      como("recepcao");
+      assert.equal((await operacoesApi.consultarOperacao(final.id)).estado, "FINALIZADO", "nada mudou");
+    });
+
     test("manutenção e interdição: supervisão sim; recepção 403", async () => {
       como("recepcao");
       const r = await recursosApi.listarRecursos();
@@ -315,18 +348,21 @@ describe("integração Front ↔ API real", () => {
 
     test("a mesma placa em outra grafia reaproveita o caminhão; a transportadora é da viagem", async () => {
       como("recepcao");
-      const primeira = await chegada({ placa: "abc-9z99", transportadora: "Transportadora Um" });
+      const base = `X${sufixo.slice(-3).toUpperCase()}9Z`; // única por execução: nada fica ativo para a próxima
+      const primeira = await chegada({ placa: `${base.slice(0, 2).toLowerCase()}-${base.slice(2).toLowerCase()}`, transportadora: "Transportadora Um" });
       como("supervisor");
       await operacoesApi.cancelarOperacao(primeira.id, { motivo: "teste" });
       como("recepcao");
       await operacoesApi.liberarCaminhao(primeira.id);
-      const segunda = await chegada({ placa: "ABC 9Z99", transportadora: "Transportadora Dois" });
+      const segunda = await chegada({ placa: `${base.slice(0, 2)} ${base.slice(2)}`, transportadora: "Transportadora Dois" });
       assert.equal(segunda.caminhao.id, primeira.caminhao.id);
       assert.equal(segunda.caminhao_ja_cadastrado, true);
       assert.equal(segunda.transportadora.nome, "Transportadora Dois");
       assert.equal(segunda.transportadora_difere_do_cadastro, true);
       como("supervisor");
       await operacoesApi.cancelarOperacao(segunda.id, { motivo: "teste" });
+      como("recepcao");
+      await operacoesApi.liberarCaminhao(segunda.id);
     });
 
     test("motorista reaproveitado pelo documento; o nome enviado não substitui o gravado", async () => {
