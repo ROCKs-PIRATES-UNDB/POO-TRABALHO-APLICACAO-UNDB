@@ -16,6 +16,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from app.application.repositorios import FiltroDeOcorrencias, PaginaDeOcorrencias
 from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.core.tempo import Relogio
 from app.domain.erros import ErroDeValidacao
@@ -42,6 +43,36 @@ class ListarOperacoes:
     def executar(self, estados: Collection[EstadoCaminhao] | None = None) -> list[Operacao]:
         with self._fabrica() as uow:
             return uow.operacoes.listar_por_estados(estados or ESTADOS_ATIVOS)
+
+
+class ListarOcorrencias:
+    """Ocorrências de todas as operações (ativas ou finalizadas), com a placa e o estado da
+    operação. Só leitura: não resolve, não registra e não depende do estado da operação.
+
+    A resolução continua sendo do ``ResolverOcorrencia`` (mesma regra, mesma matriz de funções).
+    """
+
+    LIMITE_PADRAO = 100
+    LIMITE_MAXIMO = 500
+
+    def __init__(self, fabrica: FabricaDeUnidadeDeTrabalho) -> None:
+        self._fabrica = fabrica
+
+    def executar(
+        self,
+        filtro: FiltroDeOcorrencias | None = None,
+        *,
+        limite: int = LIMITE_PADRAO,
+        deslocamento: int = 0,
+    ) -> PaginaDeOcorrencias:
+        if not 1 <= limite <= self.LIMITE_MAXIMO:
+            raise ErroDeValidacao(f"O limite deve estar entre 1 e {self.LIMITE_MAXIMO}.")
+        if deslocamento < 0:
+            raise ErroDeValidacao("O deslocamento não pode ser negativo.")
+        with self._fabrica() as uow:  # sem commit: nada é gravado
+            return uow.operacoes.listar_ocorrencias(
+                filtro or FiltroDeOcorrencias(), limite=limite, deslocamento=deslocamento
+            )
 
 
 class ListarRecursos:
@@ -208,6 +239,7 @@ class ObterRelatorio:
 
 __all__ = [
     "ESTADOS_ATIVOS",
+    "ListarOcorrencias",
     "ListarOperacoes",
     "ListarRecursos",
     "ObterFila",

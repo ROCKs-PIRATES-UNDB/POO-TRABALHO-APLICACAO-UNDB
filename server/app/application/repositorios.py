@@ -18,6 +18,7 @@ Decisões (B4):
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -27,7 +28,14 @@ from app.domain.cadastro import Caminhao, Funcionario, Motorista, Transportadora
 from app.domain.fila import PoliticaFila
 from app.domain.operacao import Operacao
 from app.domain.recursos import Recursos
-from app.domain.tipos import EstadoCaminhao
+from app.domain.registros import Ocorrencia
+from app.domain.tipos import (
+    EstadoCaminhao,
+    EstadoOcorrencia,
+    SeveridadeOcorrencia,
+    TipoOcorrencia,
+    TipoOperacao,
+)
 
 
 class RepositorioDeTransportadoras(Protocol):
@@ -131,6 +139,48 @@ class RepositorioDeRecursos(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class FiltroDeOcorrencias:
+    """Critérios da consulta global de ocorrências (E6.2). Todos opcionais e combinados com E."""
+
+    estado: EstadoOcorrencia | None = None
+    tipo: TipoOcorrencia | None = None
+    severidade: SeveridadeOcorrencia | None = None
+    operacao_id: UUID | None = None
+    placa: str | None = None  # já normalizada (``normalizar_placa``); igualdade exata
+
+
+@dataclass(frozen=True)
+class OcorrenciaComOperacao:
+    """Uma ocorrência com o que a identifica fora da operação: leitura, nunca para gravar.
+
+    Só carrega dados que já existem no banco (nada é preenchido por inferência).
+    """
+
+    ocorrencia: Ocorrencia
+    operacao_id: UUID
+    placa: str
+    transportadora: str
+    tipo_operacao: TipoOperacao
+    estado_operacao: EstadoCaminhao
+    operacao_cancelada: bool
+
+
+@dataclass(frozen=True)
+class PaginaDeOcorrencias:
+    """``itens`` é a página pedida; as contagens valem para o conjunto inteiro.
+
+    ``total`` respeita todos os filtros; ``abertas`` e ``resolvidas`` respeitam todos menos o
+    ``estado`` (servem de contadores das abas), então ``abertas + resolvidas`` é o total do
+    conjunto sem o filtro de estado.
+    """
+
+    itens: list[OcorrenciaComOperacao]
+    total: int
+    abertas: int
+    resolvidas: int
+
+
 class RepositorioDeOperacoes(Protocol):
     def obter(self, id_: UUID, *, bloquear: bool = False) -> Operacao:
         """Levanta ``NaoEncontrado`` se não existir."""
@@ -142,6 +192,14 @@ class RepositorioDeOperacoes(Protocol):
 
     def listar_por_estados(self, estados: Collection[EstadoCaminhao]) -> list[Operacao]:
         """Por chegada mais antiga e, em empate, por id."""
+        ...
+
+    def listar_ocorrencias(
+        self, filtro: FiltroDeOcorrencias, *, limite: int, deslocamento: int = 0
+    ) -> PaginaDeOcorrencias:
+        """Ocorrências de TODAS as operações, qualquer que seja o estado delas (inclusive
+        ``FINALIZADO``). Abertas primeiro; dentro de cada grupo, as mais recentes primeiro
+        (empate por id). Só leitura: não rastreia nem trava nada."""
         ...
 
     def adicionar(self, operacao: Operacao) -> None:

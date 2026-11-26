@@ -253,6 +253,10 @@ def _ocorrencia(o: Ocorrencia) -> OcorrenciaResposta:
     )
 
 
+def ocorrencia_resposta(o: Ocorrencia) -> OcorrenciaResposta:
+    return _ocorrencia(o)
+
+
 def _vaga(v: Vaga) -> VagaResposta:
     return VagaResposta(
         id=v.id,

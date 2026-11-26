@@ -1369,6 +1369,22 @@
         "title": "OcorrenciaEntrada",
         "type": "object"
       },
+      "OcorrenciaGlobalResposta": {
+        "properties": {
+          "ocorrencia": {
+            "$ref": "#/components/schemas/OcorrenciaResposta"
+          },
+          "operacao": {
+            "$ref": "#/components/schemas/OperacaoDaOcorrencia"
+          }
+        },
+        "required": [
+          "ocorrencia",
+          "operacao"
+        ],
+        "title": "OcorrenciaGlobalResposta",
+        "type": "object"
+      },
       "OcorrenciaResposta": {
         "properties": {
           "criada_em": {
@@ -1471,6 +1487,86 @@
           "resolvida_por"
         ],
         "title": "OcorrenciaResposta",
+        "type": "object"
+      },
+      "OcorrenciasResposta": {
+        "description": "``itens`` é a página; ``total`` respeita todos os filtros; ``abertas`` e ``resolvidas``\nrespeitam todos menos o ``estado`` (contadores das abas).",
+        "properties": {
+          "abertas": {
+            "title": "Abertas",
+            "type": "integer"
+          },
+          "deslocamento": {
+            "title": "Deslocamento",
+            "type": "integer"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/OcorrenciaGlobalResposta"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "limite": {
+            "title": "Limite",
+            "type": "integer"
+          },
+          "resolvidas": {
+            "title": "Resolvidas",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "abertas",
+          "resolvidas",
+          "limite",
+          "deslocamento"
+        ],
+        "title": "OcorrenciasResposta",
+        "type": "object"
+      },
+      "OperacaoDaOcorrencia": {
+        "description": "A operação a que a ocorrência pertence (``estado`` pode ser ``FINALIZADO``).",
+        "properties": {
+          "cancelada": {
+            "title": "Cancelada",
+            "type": "boolean"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaminhao"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "placa": {
+            "title": "Placa",
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "title": "Transportadora",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "placa",
+          "transportadora",
+          "tipo",
+          "estado",
+          "cancelada"
+        ],
+        "title": "OperacaoDaOcorrencia",
         "type": "object"
       },
       "OperacaoResposta": {
@@ -2832,6 +2928,152 @@
         "summary": "Liveness do serviço",
         "tags": [
           "Saúde"
+        ]
+      }
+    },
+    "/api/v1/occurrences": {
+      "get": {
+        "operationId": "listar_ocorrencias_api_v1_occurrences_get",
+        "parameters": [
+          {
+            "description": "ABERTA ou RESOLVIDA",
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EstadoOcorrencia"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ABERTA ou RESOLVIDA",
+              "title": "Estado"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tipo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TipoOcorrencia"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tipo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severidade",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SeveridadeOcorrencia"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severidade"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operacao_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operacao Id"
+            }
+          },
+          {
+            "description": "Placa exata (qualquer grafia)",
+            "in": "query",
+            "name": "placa",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Placa exata (qualquer grafia)",
+              "title": "Placa"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deslocamento",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Deslocamento",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcorrenciasResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ocorrências de todas as operações, inclusive as já finalizadas (E6.2)",
+        "tags": [
+          "Gestão"
         ]
       }
     },

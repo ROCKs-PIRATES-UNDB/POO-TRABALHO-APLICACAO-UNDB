@@ -29,12 +29,14 @@ from app.api.v1.esquemas_gestao import (
     ItemDaFila,
     ManutencaoEntrada,
     OcorrenciaEntrada,
+    OcorrenciasResposta,
     OperacaoResumo,
     PainelResposta,
     RecursosResposta,
     RelatorioResposta,
     area_resposta,
     item_da_fila,
+    ocorrencias_resposta,
     operacao_resumo,
     painel_resposta,
     recursos_resposta,
@@ -48,6 +50,7 @@ from app.application.casos_de_uso import (
     ComandoManutencao,
     ComandoRegistrarOcorrencia,
     ComandoResolverOcorrencia,
+    ListarOcorrencias,
     ListarOperacoes,
     ListarRecursos,
     ObterFila,
@@ -56,9 +59,22 @@ from app.application.casos_de_uso import (
     RegistrarOcorrencia,
     ResolverOcorrencia,
 )
-from app.domain.tipos import EstadoCaminhao, TipoRecurso
+from app.application.repositorios import FiltroDeOcorrencias
+from app.domain.cadastro import normalizar_placa
+from app.domain.tipos import (
+    EstadoCaminhao,
+    EstadoOcorrencia,
+    SeveridadeOcorrencia,
+    TipoOcorrencia,
+    TipoRecurso,
+)
 
 router = APIRouter(tags=["Gestão"], dependencies=[Depends(usuario_autenticado)])
+
+
+def _placa_do_filtro(placa: str | None) -> str | None:
+    """Normaliza a placa do filtro como o cadastro (``normalizar_placa``); placa inválida é 422."""
+    return normalizar_placa(placa) if placa is not None and placa.strip() else None
 
 
 # --- ocorrências (B7) -------------------------------------------------------------------------
@@ -102,6 +118,37 @@ def resolver_ocorrencia(
 ) -> OperacaoResposta:
     visao = caso.executar(ComandoResolverOcorrencia(operacao_id, ocorrencia_id, usuario.id))
     return operacao_resposta(visao)
+
+
+@router.get(
+    "/occurrences",
+    response_model=OcorrenciasResposta,
+    summary="Ocorrências de todas as operações, inclusive as já finalizadas (E6.2)",
+)
+def listar_ocorrencias(
+    fabrica: Fabrica,
+    estado: Annotated[EstadoOcorrencia | None, Query(description="ABERTA ou RESOLVIDA")] = None,
+    tipo: Annotated[TipoOcorrencia | None, Query()] = None,
+    severidade: Annotated[SeveridadeOcorrencia | None, Query()] = None,
+    operacao_id: Annotated[UUID | None, Query()] = None,
+    placa: Annotated[str | None, Query(description="Placa exata (qualquer grafia)")] = None,
+    limite: Annotated[int, Query(ge=1, le=ListarOcorrencias.LIMITE_MAXIMO)] = (
+        ListarOcorrencias.LIMITE_PADRAO
+    ),
+    deslocamento: Annotated[int, Query(ge=0)] = 0,
+) -> OcorrenciasResposta:
+    pagina = ListarOcorrencias(fabrica).executar(
+        FiltroDeOcorrencias(
+            estado=estado,
+            tipo=tipo,
+            severidade=severidade,
+            operacao_id=operacao_id,
+            placa=_placa_do_filtro(placa),
+        ),
+        limite=limite,
+        deslocamento=deslocamento,
+    )
+    return ocorrencias_resposta(pagina, limite=limite, deslocamento=deslocamento)
 
 
 # --- recursos (B7) ----------------------------------------------------------------------------

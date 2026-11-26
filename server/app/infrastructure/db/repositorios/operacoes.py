@@ -36,23 +36,30 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.application.erros import ErroDeUso, HistoricoImutavel
+from app.application.repositorios import (
+    FiltroDeOcorrencias,
+    OcorrenciaComOperacao,
+    PaginaDeOcorrencias,
+)
 from app.domain.erros import NaoEncontrado
 from app.domain.fluxo import ESTADOS_TERMINAIS
 from app.domain.operacao import Operacao
 from app.domain.registros import EventoHistorico, Inspecao, Interrupcao, Ocorrencia
-from app.domain.tipos import EstadoCaminhao
+from app.domain.tipos import EstadoCaminhao, EstadoOcorrencia
 from app.infrastructure.db.mapeadores import operacao as mapa
 from app.infrastructure.db.modelos import (
+    CaminhaoModelo,
     EventoHistoricoModelo,
     InspecaoModelo,
     InterrupcaoModelo,
     OcorrenciaModelo,
     OperacaoModelo,
+    TransportadoraModelo,
 )
 from app.infrastructure.db.repositorios._contexto import ContextoDeSessao
 
@@ -191,6 +198,84 @@ class RepositorioDeOperacoesSql:
         )
         modelos = self._contexto.sessao.scalars(consulta).all()
         return [self._rastrear(m).dominio for m in modelos]
+
+    def listar_ocorrencias(
+        self, filtro: FiltroDeOcorrencias, *, limite: int, deslocamento: int = 0
+    ) -> PaginaDeOcorrencias:
+        """Uma consulta com junção (ocorrência -> operação -> caminhão -> transportadora): lê só
+        as colunas necessárias, sem carregar as operações e sem N+1. Não rastreia nem põe a
+        operação na sessão: o resultado não serve para ``salvar``."""
+        if limite < 0 or deslocamento < 0:
+            raise ErroDeUso("Limite e deslocamento não podem ser negativos.")
+        sessao = self._contexto.sessao
+        sem_estado = [
+            OcorrenciaModelo.tipo == filtro.tipo if filtro.tipo is not None else None,
+            OcorrenciaModelo.severidade == filtro.severidade
+            if filtro.severidade is not None
+            else None,
+            OcorrenciaModelo.operacao_id == filtro.operacao_id
+            if filtro.operacao_id is not None
+            else None,
+            CaminhaoModelo.placa == filtro.placa if filtro.placa is not None else None,
+        ]
+        condicoes = [c for c in sem_estado if c is not None]
+        juncao = (
+            OcorrenciaModelo.operacao_id == OperacaoModelo.id,
+            OperacaoModelo.caminhao_id == CaminhaoModelo.id,
+        )
+        contagem = {
+            estado: quantidade
+            for estado, quantidade in sessao.execute(
+                select(OcorrenciaModelo.estado, func.count())
+                .join(OperacaoModelo, juncao[0])
+                .join(CaminhaoModelo, juncao[1])
+                .where(*condicoes)
+                .group_by(OcorrenciaModelo.estado)
+            ).tuples()
+        }
+        abertas = contagem.get(EstadoOcorrencia.ABERTA, 0)
+        resolvidas = contagem.get(EstadoOcorrencia.RESOLVIDA, 0)
+        if filtro.estado is None:
+            total = abertas + resolvidas
+        else:
+            total = contagem.get(filtro.estado, 0)
+        consulta = (
+            select(
+                OcorrenciaModelo,
+                OperacaoModelo.tipo,
+                OperacaoModelo.estado,
+                OperacaoModelo.cancelada,
+                CaminhaoModelo.placa,
+                TransportadoraModelo.nome,
+            )
+            .join(OperacaoModelo, juncao[0])
+            .join(CaminhaoModelo, juncao[1])
+            .join(TransportadoraModelo, OperacaoModelo.transportadora_id == TransportadoraModelo.id)
+            .where(*condicoes)
+            .order_by(
+                case((OcorrenciaModelo.estado == EstadoOcorrencia.ABERTA, 0), else_=1),
+                OcorrenciaModelo.criada_em.desc(),
+                OcorrenciaModelo.id,
+            )
+            .limit(limite)
+            .offset(deslocamento)
+        )
+        if filtro.estado is not None:
+            consulta = consulta.where(OcorrenciaModelo.estado == filtro.estado)
+        linhas = sessao.execute(consulta).tuples().all()
+        itens = [
+            OcorrenciaComOperacao(
+                ocorrencia=mapa.ocorrencia_para_dominio(oc),
+                operacao_id=oc.operacao_id,
+                placa=placa,
+                transportadora=transportadora,
+                tipo_operacao=tipo_operacao,
+                estado_operacao=estado_operacao,
+                operacao_cancelada=cancelada,
+            )
+            for oc, tipo_operacao, estado_operacao, cancelada, placa, transportadora in linhas
+        ]
+        return PaginaDeOcorrencias(itens=itens, total=total, abertas=abertas, resolvidas=resolvidas)
 
     def _rastrear(self, modelo: OperacaoModelo) -> _Rastro:
         existente = self._rastros.get(modelo.id)

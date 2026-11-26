@@ -15,6 +15,7 @@ from app.application.casos_de_uso.autorizar_entrada import (
 )
 from app.application.casos_de_uso.consultar_operacao import ConsultarOperacao
 from app.application.casos_de_uso.consultas import (
+    ListarOcorrencias,
     ListarOperacoes,
     ListarRecursos,
     ObterFila,
@@ -71,6 +72,7 @@ __all__ = [
     "ComandoManutencao",
     "ComandoRegistrarOcorrencia",
     "ComandoResolverOcorrencia",
+    "ListarOcorrencias",
     "ListarOperacoes",
     "ListarRecursos",
     "ObterFila",

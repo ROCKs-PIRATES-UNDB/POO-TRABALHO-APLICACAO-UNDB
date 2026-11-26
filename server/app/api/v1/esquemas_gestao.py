@@ -11,8 +11,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.api.v1.esquemas_operacao import DocaResposta, EquipamentoResposta, VagaResposta
+from app.api.v1.esquemas_operacao import (
+    DocaResposta,
+    EquipamentoResposta,
+    OcorrenciaResposta,
+    VagaResposta,
+    ocorrencia_resposta,
+)
 from app.application.casos_de_uso import Painel, Relatorio
+from app.application.repositorios import OcorrenciaComOperacao, PaginaDeOcorrencias
 from app.domain.fila import ItemFila
 from app.domain.operacao import Operacao
 from app.domain.recursos import Area, Recursos
@@ -73,6 +80,34 @@ class OperacaoResumo(BaseModel):
     chegada_em: datetime
     ocorrencias_abertas: int
     acoes_permitidas: list[AcaoOperacao]
+
+
+class OperacaoDaOcorrencia(BaseModel):
+    """A operação a que a ocorrência pertence (``estado`` pode ser ``FINALIZADO``)."""
+
+    id: UUID
+    placa: str
+    transportadora: str
+    tipo: TipoOperacao
+    estado: EstadoCaminhao
+    cancelada: bool
+
+
+class OcorrenciaGlobalResposta(BaseModel):
+    ocorrencia: OcorrenciaResposta
+    operacao: OperacaoDaOcorrencia
+
+
+class OcorrenciasResposta(BaseModel):
+    """``itens`` é a página; ``total`` respeita todos os filtros; ``abertas`` e ``resolvidas``
+    respeitam todos menos o ``estado`` (contadores das abas)."""
+
+    itens: list[OcorrenciaGlobalResposta]
+    total: int
+    abertas: int
+    resolvidas: int
+    limite: int
+    deslocamento: int
 
 
 class AreaResposta(BaseModel):
@@ -239,3 +274,29 @@ def painel_resposta(p: Painel) -> PainelResposta:
 
 def relatorio_resposta(r: Relatorio) -> RelatorioResposta:
     return RelatorioResposta.model_validate(r, from_attributes=True)
+
+
+def ocorrencias_resposta(
+    pagina: PaginaDeOcorrencias, *, limite: int, deslocamento: int
+) -> OcorrenciasResposta:
+    def item(i: OcorrenciaComOperacao) -> OcorrenciaGlobalResposta:
+        return OcorrenciaGlobalResposta(
+            ocorrencia=ocorrencia_resposta(i.ocorrencia),
+            operacao=OperacaoDaOcorrencia(
+                id=i.operacao_id,
+                placa=i.placa,
+                transportadora=i.transportadora,
+                tipo=i.tipo_operacao,
+                estado=i.estado_operacao,
+                cancelada=i.operacao_cancelada,
+            ),
+        )
+
+    return OcorrenciasResposta(
+        itens=[item(i) for i in pagina.itens],
+        total=pagina.total,
+        abertas=pagina.abertas,
+        resolvidas=pagina.resolvidas,
+        limite=limite,
+        deslocamento=deslocamento,
+    )
