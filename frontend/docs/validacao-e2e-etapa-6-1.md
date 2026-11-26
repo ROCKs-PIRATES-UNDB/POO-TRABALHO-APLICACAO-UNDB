@@ -48,6 +48,15 @@ Verificado e **sem defeito**: duplo clique (uma única operação/ocorrência/fu
 
 ## Docker
 
-- `docker compose config` (com variáveis fictícias) valida a sintaxe de `server/docker-compose.yml`.
-- Neste ambiente foi possível iniciar o `dockerd`, mas o acesso ao Docker Hub é bloqueado pelo proxy de rede (`registry-1.docker.io`: "no rule or network setting allows this host"). Sem a imagem base (`python:3.12-slim`, `postgres:16`), **a imagem não foi construída e os serviços não foram iniciados**. Nenhuma validação de build, healthcheck do contêiner, migração em contêiner ou fluxo Front ↔ API conteinerizado foi simulada.
-- **Pendente**: `docker compose up --build` em uma máquina com acesso ao Docker Hub, `criar-administrador`, login e uma chamada protegida.
+Validado em **26/11/2026**, no computador da autora (Docker Desktop, Windows), na branch `feat/integracao-final`, com `server/docker-compose.yml`:
+
+- `docker compose config -q`: sem erros, com `POSTGRES_PASSWORD` e `AUTH_SECRET_KEY` definidos no `.env`.
+- `docker compose up --build -d`: a imagem `server-api` foi **construída de verdade** (base `python:3.12-slim`, `pip install .`, usuário sem privilégios) e os dois serviços subiram em cerca de 6 s.
+- `docker compose ps`: `server-db-1` (`postgres:16`) saudável e `server-api-1` em `Up (healthy)`, porta 8000 publicada.
+- Migrações: as tabelas existiam e a API respondeu, logo a migração foi aplicada na subida do contêiner.
+- `python -m app.cli criar-administrador` e `carregar-recursos-demonstracao` dentro do contêiner: administrador criado; 3 áreas, 6 vagas, 4 docas e 3 equipamentos criados.
+- `GET /api/v1/health`: `status: ok`, ambiente `development`.
+- `POST /api/v1/auth/login` (administrador): sessão com função `ADMINISTRADOR` e as permissões; senha errada recusada com 401 `NAO_AUTENTICADO`.
+- `GET /api/v1/dashboard` com token: resposta com os recursos de demonstração, todos livres e sem operações; **sem token: 401**.
+
+**Não executado em contêiner:** o fluxo completo de operações (chegada → liberação) e o Front rodando contra essa API. O Front não está conteinerizado, e os fluxos foram validados contra a API em PostgreSQL fora do Docker (seções acima). Não foi medido tempo de build em máquina limpa nem testado `docker compose down`/`up` com persistência do volume.
