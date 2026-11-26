@@ -58,8 +58,7 @@ O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—
 
 ## Testes
 
-- `npm test`: unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo). Mocks de `fetch` ficam só em `src/testes/`.
-- `npm run test:integracao`: 32 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins únicos por execução) e **não** deve ser apontado para um banco de produção.
-- Não coberto por testes automatizados: renderização dos componentes no navegador (não há testes de UI no projeto).
-
-Verificação manual no navegador (Playwright/Chromium, build de produção contra o back-end real): redirecionamento anônimo para `/login`, login do administrador, navegação por Painel, Pátio, Fila, Relatórios e Funcionários, recarga com sessão restaurada e console sem erros. Capturas não fazem parte do repositório; não houve teste manual de todas as ações pela interface (as ações são cobertas pelos testes de integração na camada de API).
+- `npm test`: 66 unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo, rótulos). Mocks de `fetch` ficam só em `src/testes/`.
+- `npm run test:integracao`: 33 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, **matriz função × ação: o que a UI oferece coincide com o que o servidor aceita**, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins e placas únicos por execução; pode ser repetido) e **não** deve ser apontado para um banco de produção.
+- `tests-e2e/`: roteiros no navegador (Playwright) contra o servidor real, fora de `npm test` e do CI; ver `tests-e2e/README.md`. Resultado da Etapa 6.1 em `docs/validacao-e2e-etapa-6-1.md`.
+- Não coberto por testes automatizados no CI: renderização dos componentes (não há testes de componente no projeto); essa camada é verificada pelos roteiros E2E.

@@ -155,6 +155,7 @@ Acesse **http://localhost:3000**.
 | `npm run lint` | Verifica o código com ESLint |
 | `npm test` | Testes unitários (sem rede) |
 | `npm run test:integracao` | Testes contra o back-end real (ver `docs/integracao-api.md`) |
+| `tests-e2e/` | Roteiros no navegador (Playwright), fora do CI; ver `tests-e2e/README.md` e `docs/validacao-e2e-etapa-6-1.md` |
 | `npm run contrato` | Regenera `src/api/contrato.ts` a partir de `server/docs/openapi-v1.json` |
 | `npm run contrato:verificar` | Falha se o contrato gerado estiver desatualizado |
 
