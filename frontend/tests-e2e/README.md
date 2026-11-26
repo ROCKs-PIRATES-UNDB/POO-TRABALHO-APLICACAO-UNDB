@@ -27,6 +27,7 @@ Variáveis: `E2E_BASE_URL` (padrão `http://127.0.0.1:3000`), `E2E_API_URL` (pad
 | `permissoes-ui.js` | o que cada função vê (menu, rota `/funcionarios`, botões, recursos) |
 | `telas.js` | Relatórios e Funcionários contra a API, filtros do Pátio, resolver ocorrência, layout em 1280/1024/768/390 px |
 | `ocorrencias.js` | registrar ocorrência (validação, duplo clique, histórico, painel) |
+| `ocorrencias-globais.js` | E6.2: ocorrência registrada na operação → finalizada → tela global → detalhe → resolver (supervisão) → status na API e na UI → continua consultável; recepção sem botão e 403 direto; erro de rede, conflito 409, "Mostrar mais", vazio e layout |
 | `estabilidade.js` | atualização automática com diálogo aberto, ação sobre dado desatualizado |
 
 `fluxoA.js` e `fluxoB.js` criam as próprias placas; `fluxoC.js` recebe duas placas em estados preparados
