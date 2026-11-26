@@ -74,7 +74,8 @@ Todas as telas consomem a API real (`/api/v1`). O acesso exige login; a interfac
 | Login | `/login` | público |
 | Painel | `/dashboard` (`/` redireciona) | todos |
 | Fila de atendimento | `/fila` | todos |
-| Pátio, docas, equipamentos, ocorrências e operações | `/patio` | todos; ações conforme a função |
+| Pátio, docas, equipamentos e operações | `/patio` | todos; ações conforme a função |
+| Ocorrências (todas, inclusive de operações finalizadas) | `/ocorrencias` | todos consultam; só supervisão e administrador resolvem |
 | Relatórios por período | `/relatorios` | todos |
 | Funcionários | `/funcionarios` | administrador |
 

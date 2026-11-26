@@ -42,7 +42,7 @@ Todos os 30 endpoints do OpenAPI têm função em `src/api/servicos/`. Consumido
 O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—".
 
 - **Detalhe em lote**: `/operations` devolve só o resumo; o detalhe exige `GET /operations/{id}` por operação ativa (N+1, concorrência 6). Um endpoint em lote ou o detalhe embutido reduziria o tráfego.
-- **Ocorrências globais**: não há endpoint de ocorrências. O Front as monta a partir das operações ativas; ocorrências de operações já finalizadas não aparecem (o relatório traz apenas a contagem).
+- **Ocorrências globais**: resolvido na Etapa 6.2 com `GET /occurrences` (ver "Ocorrências globais" abaixo). Limites remanescentes: o recurso afetado vem só por tipo (sem o código) e não há nome do responsável pela resolução, só o id.
 - **Docas compatíveis** para uma operação (a seleção de vaga na entrada lista todas; o servidor valida e responde 409).
 - **Motivo de espera**, **restrição de doca**, **previsão de fim de manutenção**, **título e métrica de ocorrência**, **operações afetadas**, **duração estimada**, **média por etapa** e **tipos compatíveis por equipamento**.
 - **Funcionários**: `/employees` é só do ADMINISTRADOR; os demais perfis veem apenas o próprio nome em "Registrado por".
@@ -51,6 +51,15 @@ O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—
 - A **placa** é exibida na forma canônica do servidor (sem hífen).
 - Os tempos exibidos (`tempos_minutos`) são calculados no navegador a partir de datas do servidor, apenas para exibição; o relógio é corrigido pela diferença contra `painel.gerado_em`.
 
+## Ocorrências globais (Etapa 6.2)
+
+- Tela `/ocorrencias` (item "Ocorrências" na navegação), `src/components/views/ocorrencias-view.tsx`. Lê `GET /occurrences` por `gestaoApi.listarOcorrencias` (`src/api/servicos/gestao.ts`); tipos gerados em `src/api/contrato.ts` (`OcorrenciaGlobalResposta`, `OcorrenciasResposta`). Sem mocks.
+- Filtro por estado na URL (`?estado=ABERTA|RESOLVIDA|todas`, padrão Abertas) e ocorrência selecionada em `?ocorrencia=` (painel lateral `ContextPanel`). Contadores das abas vêm do servidor (`abertas`/`resolvidas`), não de contagem local.
+- Resolver reutiliza `AcoesOcorrencia` (`resolve-occurrence` em `store/acoes.ts`, mesmo `POST .../resolve` do painel da operação). O botão só aparece com a permissão `resolver_ocorrencia` de `/auth/me`; sem ela a UI mostra "Somente a supervisão resolve ocorrências." O servidor continua sendo a autoridade (403).
+- Após resolver, a lista é relida sem recarregar a página; na aba Abertas o painel fecha, nas demais o item continua à vista já resolvido. Conflito (409, outra pessoa resolveu antes) vira aviso de erro e a lista é relida.
+- Paginação: 50 por vez, "Mostrar mais" até esgotar o `total`. Relê a lista a cada atualização do painel (30 s) e após ações.
+- Estados tratados: carregando, vazio, filtro sem resultado, erro de comunicação com "Tentar novamente", erro ao resolver, sucesso, sem permissão.
+
 ## Observações sobre o contrato
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.
@@ -58,7 +67,7 @@ O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—
 
 ## Testes
 
-- `npm test`: 66 unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo, rótulos). Mocks de `fetch` ficam só em `src/testes/`.
-- `npm run test:integracao`: 33 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, **matriz função × ação: o que a UI oferece coincide com o que o servidor aceita**, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins e placas únicos por execução; pode ser repetido) e **não** deve ser apontado para um banco de produção.
-- `tests-e2e/`: roteiros no navegador (Playwright) contra o servidor real, fora de `npm test` e do CI; ver `tests-e2e/README.md`. Resultado da Etapa 6.1 em `docs/validacao-e2e-etapa-6-1.md`.
+- `npm test`: 79 unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo, rótulos). Mocks de `fetch` ficam só em `src/testes/`.
+- `npm run test:integracao`: 36 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, **matriz função × ação: o que a UI oferece coincide com o que o servidor aceita**, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins e placas únicos por execução; pode ser repetido) e **não** deve ser apontado para um banco de produção.
+- `tests-e2e/`: roteiros no navegador (Playwright) contra o servidor real, fora de `npm test` e do CI; ver `tests-e2e/README.md`. Resultado da Etapa 6.1 em `docs/validacao-e2e-etapa-6-1.md`; da 6.2 em `ocorrencias-globais.js` (ver `../server/docs/etapa-6-2-ocorrencias-globais.md`).
 - Não coberto por testes automatizados no CI: renderização dos componentes (não há testes de componente no projeto); essa camada é verificada pelos roteiros E2E.

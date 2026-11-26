@@ -67,6 +67,7 @@ em `permissoes`; ela só é conferida pelo servidor.
 | `POST /operations/{id}/occurrences` | todas | ocorrência avulsa (201) |
 | `POST /operations/{id}/occurrences/{oid}/resolve` | supervisão+ | |
 | `GET /operations?estado=...` | todas | ativas por padrão; `estado` repetível |
+| `GET /occurrences` | todas | **E6.2** · ocorrências de **qualquer** operação (inclusive `FINALIZADO`); ver seção 5.1 |
 | `GET /resources` | todas | áreas, vagas, docas, equipamentos com estado e `operacao_id` |
 | `PUT /resources/{vaga|doca|equipment}/{id}/maintenance` | supervisão+ | `{em_manutencao}` |
 | `PUT /areas/{id}/interdiction` | supervisão+ | `{interditada, motivo?}` |
@@ -78,6 +79,36 @@ em `permissoes`; ela só é conferida pelo servidor.
 Valores de enumeração são os do domínio: `tipo` da operação e `habilitacoes` em minúsculas
 (`carga`, `descarga`), características como `frágil`/`prioritária`, severidade e impacto em
 minúsculas, função em maiúsculas, `recurso_tipo` em `vaga`, `doca`, `equipment`.
+
+### 5.1 `GET /occurrences` (Etapa 6.2)
+
+Consulta global de ocorrências, independente do estado da operação. Autenticação Bearer; qualquer
+funcionário ativo consulta (a leitura não tem permissão própria, como as demais).
+
+Parâmetros (todos opcionais, combinados com E):
+
+| Parâmetro | Valores | Observação |
+|---|---|---|
+| `estado` | `ABERTA`, `RESOLVIDA` | sem o parâmetro, devolve as duas |
+| `tipo` | enumeração `TipoOcorrencia` | |
+| `severidade` | enumeração `SeveridadeOcorrencia` | |
+| `operacao_id` | UUID | |
+| `placa` | texto | placa exata em qualquer grafia (o servidor normaliza) |
+| `limite` | 1 a 500 (padrão 100) | fora da faixa: 422 |
+| `deslocamento` | inteiro >= 0 (padrão 0) | |
+
+Resposta 200: `{itens, total, abertas, resolvidas, limite, deslocamento}`.
+`itens[]` = `{ocorrencia, operacao}`; `ocorrencia` tem o mesmo formato de `ocorrencias[]` do detalhe da
+operação (`id`, `tipo`, `descricao`, `severidade`, `impacto`, `estado`, `criada_em`, `resolvida_em`,
+`resolvida_por`, `recurso_tipo`, `recurso_id`...) e `operacao` traz `id`, `estado`, `tipo`, `placa`
+e `transportadora` (campos que existem; nada é preenchido por inferência).
+`total` conta o que casa com o filtro; `abertas` e `resolvidas` contam o mesmo filtro **sem** `estado`
+(alimentam os contadores das abas). Ordem: abertas primeiro, depois `criada_em` decrescente, depois `id`
+(estável para paginar). Erros: 401 sem token, 422 parâmetro inválido (`{detail:[...]}`).
+
+**Resolução:** não há rota nova. Usa-se a existente `POST /operations/{id}/occurrences/{oid}/resolve`
+(supervisão e administrador; 403 para as demais funções; 409 se já estiver resolvida). Ela não depende
+do estado da operação, então funciona em `FINALIZADO`. Detalhes em `etapa-6-2-ocorrencias-globais.md`.
 
 ## 6. Formato de erro (inalterado)
 
