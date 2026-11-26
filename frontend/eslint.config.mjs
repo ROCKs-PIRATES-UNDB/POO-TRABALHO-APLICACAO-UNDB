@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Roteiros E2E em Node/Playwright (CommonJS), fora do app: ver tests-e2e/README.md.
+    "tests-e2e/**",
   ]),
 ]);
 
