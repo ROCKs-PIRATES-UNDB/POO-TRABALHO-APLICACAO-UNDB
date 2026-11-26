@@ -76,9 +76,9 @@ export const ROTULO_IMPACTO: Record<ImpactoOcorrencia, string> = {
 
 export const ROTULO_SEVERIDADE: Record<SeveridadeOcorrencia, string> = {
   baixa: "Baixa",
-  media: "Atenção",
-  alta: "Atenção",
-  critica: "Crítico",
+  media: "Média",
+  alta: "Alta",
+  critica: "Crítica",
 };
 
 export type NivelVisual = "critical" | "attention" | "none";
@@ -270,3 +270,6 @@ export function parametro(
   const v = sp[chave];
   return Array.isArray(v) ? v[0] : v;
 }
+
+/** Número curto de uma vaga ou doca para os marcadores compactos: "V-01" → "01", "D-12" → "12". */
+export const numeroDoRecurso = (codigo: string) => codigo.replace(/^[VD]-?/i, "");

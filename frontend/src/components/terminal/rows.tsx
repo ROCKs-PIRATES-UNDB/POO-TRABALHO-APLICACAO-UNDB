@@ -231,7 +231,7 @@ export function FlowStage({
           {destaque && <span className="sr-only"> (acima da faixa de espera)</span>}
         </span>
       ) : (
-        (notas ?? ["sem média"]).map((n) => (
+        (notas ?? []).map((n) => (
           <span key={n} className="text-xs text-t3">
             {n}
           </span>

@@ -15,6 +15,7 @@ import { FlowStage, OccurrenceRow, TruckRow } from "@/components/terminal/rows";
 import {
   ETAPAS,
   ROTULO_SEVERIDADE,
+  numeroDoRecurso,
   etapaLonga,
   formatarData,
   formatarDuracao,
@@ -64,7 +65,7 @@ export function PainelView() {
         <Secao
           titulo="Atenção agora"
           selo={`${t.abertas.length} ${t.abertas.length === 1 ? "aberta" : "abertas"}`}
-          nota="Ordenado por impacto"
+          nota="Mais graves primeiro"
         >
           <Cartao>
             {t.abertas.length ? (
@@ -94,7 +95,7 @@ export function PainelView() {
         <Secao
           titulo="Fluxo do terminal"
           contagem={`${t.ativos} caminhões ativos`}
-          nota="Tempo médio por etapa"
+          nota="Caminhões por etapa"
         >
           <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4 xl:grid-cols-8">
             {ETAPAS.map((e, i) => {
@@ -193,7 +194,7 @@ export function PainelView() {
                     key={v.id}
                     href={montarHref("/patio", { recurso: `vaga:${v.id}` })}
                     visual={visual}
-                    texto={codigo.replace(/^V/, "")}
+                    texto={numeroDoRecurso(codigo)}
                     titulo={`Vaga ${codigo}`}
                     estado={
                       v.area.interditada

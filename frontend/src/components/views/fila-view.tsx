@@ -88,7 +88,7 @@ export function FilaView() {
           ) : (
             <p className="px-5 py-8 text-sm text-t2">
               {termo
-                ? `Nenhum caminhão na fila com a placa “${q}”.`
+                ? `Nenhum caminhão na fila com a placa “${q}”. A consulta cobre só operações ativas; as já liberadas ou canceladas não aparecem aqui.`
                 : "Nenhum caminhão na fila no momento."}
             </p>
           )}

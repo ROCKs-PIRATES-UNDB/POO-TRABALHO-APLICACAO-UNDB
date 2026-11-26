@@ -189,7 +189,7 @@ function FormEntrada({ op, t, fechar }: { op: Operacao; t: T; fechar: () => void
         value={vagaId}
         onChange={(e) => setVagaId(e.target.value)}
         autoFocus
-        dica={`${livres.length} ${livres.length === 1 ? "vaga livre compatível" : "vagas livres compatíveis"} com a carga.`}
+        dica={`${livres.length} ${livres.length === 1 ? "vaga livre" : "vagas livres"}. O sistema confere se a vaga é adequada à carga ao confirmar.`}
         opcoes={vagas.map((v) => ({
           valor: v.vaga_id,
           rotulo: v.disponivel ? `${v.codigo} · ${v.area}` : `${v.codigo} · ${v.motivo}`,
