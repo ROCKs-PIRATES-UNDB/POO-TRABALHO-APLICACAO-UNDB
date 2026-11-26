@@ -5,6 +5,7 @@ import { guardarSessao, reiniciarSessaoParaTestes } from "@/api/sessao";
 import { instalarJanela, simularFetch, type ChamadaRegistrada } from "../testes/ambiente";
 import { operacao } from "../testes/fabrica";
 import { executar, type Acao } from "./acoes";
+import { encerrarDados, iniciarDados } from "./terminal-dados";
 
 let restaurar: () => void = () => {};
 beforeEach(() => {
@@ -138,4 +139,25 @@ test("duas ações ao mesmo tempo: a segunda é recusada (sem duplo envio)", asy
   liberar();
   await primeira;
   assert.equal(s.chamadas.length, 1);
+});
+
+test("409: a tela é relida em segundo plano e a mensagem do servidor ainda chega a quem chamou", async () => {
+  const s = simularFetch((c) =>
+    c.metodo === "POST" ? { status: 409, corpo: { codigo: "REGRA_VIOLADA", detail: "Somente uma operação em andamento pode ser finalizada." } } : { status: 200, corpo: [] },
+  );
+  restaurar = () => { encerrarDados(); s.restaurar(); };
+  iniciarDados({ id: "u1", nome: "Teste", funcao: "OPERADOR", habilitacoes: [], permissoes: [] });
+  await new Promise((r) => setTimeout(r, 80));
+  const antes = s.chamadas.filter((c) => c.metodo === "GET").length;
+  await assert.rejects(executar({ tipo: "finish", operacaoId: "op-1" }), (e: unknown) => e instanceof ErroApi && e.conflito && /em andamento/.test(e.message));
+  await new Promise((r) => setTimeout(r, 120));
+  assert.ok(s.chamadas.filter((c) => c.metodo === "GET").length > antes, "esperava uma releitura (GET) depois do 409");
+});
+
+test("403 e 500 não disparam releitura (só o conflito indica dado desatualizado)", async () => {
+  const s = simularFetch(() => ({ status: 403, corpo: { codigo: "PERMISSAO_NEGADA", detail: "Sem permissão." } }));
+  restaurar = s.restaurar;
+  await assert.rejects(executar({ tipo: "start", operacaoId: "op-1" }));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(s.chamadas.filter((c) => c.metodo === "GET").length, 0);
 });

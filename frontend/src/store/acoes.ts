@@ -212,6 +212,11 @@ export async function executar(acao: Acao): Promise<ResultadoAcao> {
     const resultado = await despachar(acao);
     await atualizar(true);
     return resultado;
+  } catch (x) {
+    // 409: o estado no servidor mudou (outra pessoa agiu, ou a tela estava velha). A mensagem do
+    // servidor segue para quem chamou e a tela é relida em segundo plano para refletir o estado real.
+    if (x instanceof ErroApi && x.conflito) void atualizar(true).catch(() => undefined);
+    throw x;
   } finally {
     definirExecutando(false);
   }
