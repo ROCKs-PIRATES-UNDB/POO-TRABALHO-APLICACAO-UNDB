@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { PendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
+import { montarContexto } from "@/lib/terminal-contexto";
 import { montarTerminal } from "./terminal-modelo";
 import { itemFila, ocorrencia, operacao, painel, recursos, relatorio } from "../testes/fabrica";
 
@@ -15,6 +17,7 @@ const base = () => ({
   ],
   relatorio: relatorio(),
   funcionarios: [{ id: "u-1", nome: "Marina", funcao: "RECEPCAO" as const }],
+  pendenciasFinalizadas: { situacao: "ok", quantidade: 0, parcial: false } as PendenciasFinalizadas,
 });
 
 test("monta o terminal a partir das respostas da API", () => {
@@ -47,4 +50,31 @@ test("a fila usa a carga da operação quando conhecida", () => {
   const r = base();
   r.operacoes.push(operacao({ id: "op-2", estado: "NO_PATIO", carga: { descricao: "Bebidas", caracteristicas: ["frágil"] } }));
   assert.equal(montarTerminal(r, agora).fila[0].carga.descricao, "Bebidas");
+});
+
+test("pendências de operações finalizadas ficam à parte: não entram nas ocorrências operacionais", () => {
+  const sem = montarTerminal(base(), agora);
+  const estados: PendenciasFinalizadas[] = [
+    { situacao: "ok", quantidade: 7, parcial: false },
+    { situacao: "ok", quantidade: 7, parcial: true },
+    { situacao: "ok", quantidade: 0, parcial: true },
+  ];
+  for (const pend of estados) {
+    const r = base();
+    r.pendenciasFinalizadas = pend;
+    const com = montarTerminal(r, agora);
+    assert.deepEqual(com.pendenciasFinalizadas, pend);
+    assert.equal(com.ocorrencias.length, sem.ocorrencias.length, "a lista de 'Atenção agora' não muda");
+    assert.equal(
+      montarContexto(com, agora).abertas.length,
+      montarContexto(sem, agora).abertas.length,
+      "o contador principal de 'Atenção agora' não muda",
+    );
+  }
+});
+
+test("pendências indisponíveis chegam como indisponíveis, não como zero", () => {
+  const r = base();
+  r.pendenciasFinalizadas = { situacao: "indisponivel" };
+  assert.deepEqual(montarTerminal(r, agora).pendenciasFinalizadas, { situacao: "indisponivel" });
 });

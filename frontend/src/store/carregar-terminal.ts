@@ -8,6 +8,7 @@
  */
 import { gestaoApi, operacoesApi, recursosApi, funcionariosApi, type UsuarioResposta } from "@/api";
 import type { OperacaoResposta } from "@/api/contrato";
+import { lerPendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import type { RespostasTerminal } from "./terminal-modelo";
 
 const CONCORRENCIA = 6;
@@ -36,13 +37,15 @@ export async function carregarRespostas(usuario: Pick<UsuarioResposta, "id" | "n
   const { de, ate } = periodoDeHoje(new Date());
   const administra = usuario.permissoes.includes("gerenciar_funcionarios");
 
-  const [recursos, painel, fila, resumos, relatorio, lista] = await Promise.all([
+  const [recursos, painel, fila, resumos, relatorio, lista, pendenciasFinalizadas] = await Promise.all([
     recursosApi.listarRecursos(),
     gestaoApi.consultarPainel(),
     gestaoApi.consultarFila(),
     operacoesApi.listarOperacoes(),
     gestaoApi.consultarRelatorio(de, ate),
     administra ? funcionariosApi.listarFuncionarios() : Promise.resolve(null),
+    // Nunca rejeita: se esta consulta falhar, só o indicador secundário fica "indisponível".
+    lerPendenciasFinalizadas((c) => gestaoApi.listarOcorrencias(c)),
   ]);
 
   const operacoes: OperacaoResposta[] = await emLotes(resumos, (r) => operacoesApi.consultarOperacao(r.id));
@@ -51,5 +54,5 @@ export async function carregarRespostas(usuario: Pick<UsuarioResposta, "id" | "n
     ? lista.map((f) => ({ id: f.id, nome: f.nome, funcao: f.funcao }))
     : [{ id: usuario.id, nome: usuario.nome, funcao: usuario.funcao }];
 
-  return { recursos, painel, fila, operacoes, relatorio, funcionarios };
+  return { recursos, painel, fila, operacoes, relatorio, funcionarios, pendenciasFinalizadas };
 }

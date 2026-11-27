@@ -23,6 +23,41 @@ import {
   parametro,
 } from "@/lib/terminal";
 import { juntar, montarHref } from "@/lib/terminal-contexto";
+import {
+  HREF_PENDENCIAS,
+  TEXTO_PENDENCIAS_INDISPONIVEL,
+  deveExibirIndicador,
+  complementoPendencias,
+  textoPendencias,
+  type PendenciasFinalizadas,
+} from "@/lib/pendencias-finalizadas";
+
+/**
+ * Sinalização secundária: ocorrências abertas de operações já finalizadas. Não faz parte da lista
+ * "Atenção agora" (só operações ativas); leva à tela global, onde se consulta e se resolve.
+ */
+function IndicadorPendencias({ pendencias }: { pendencias: PendenciasFinalizadas }) {
+  if (!deveExibirIndicador(pendencias)) return null;
+  if (pendencias.situacao === "indisponivel") {
+    return (
+      <p role="status" className="mb-2.5 text-xs text-t3">
+        {TEXTO_PENDENCIAS_INDISPONIVEL}
+      </p>
+    );
+  }
+  return (
+    <p className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-t2">
+      <Link
+        href={HREF_PENDENCIAS}
+        className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline active:opacity-80"
+      >
+        {textoPendencias(pendencias.quantidade, pendencias.parcial)}
+        <ArrowRight className="size-4" aria-hidden="true" />
+      </Link>
+      <span className="text-t3">{complementoPendencias(pendencias.quantidade, pendencias.parcial)}</span>
+    </p>
+  );
+}
 
 export function PainelView() {
   const sp = useParametros();
@@ -67,6 +102,7 @@ export function PainelView() {
           selo={`${t.abertas.length} ${t.abertas.length === 1 ? "aberta" : "abertas"}`}
           nota="Mais graves primeiro"
         >
+          <IndicadorPendencias pendencias={t.pendenciasFinalizadas} />
           <Cartao>
             {t.abertas.length ? (
               t.abertas.map((o) => {

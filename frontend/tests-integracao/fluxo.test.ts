@@ -13,6 +13,7 @@ import { after, before, describe, test } from "node:test";
 import { authApi, funcionariosApi, gestaoApi, operacoesApi, recursosApi } from "@/api";
 import type { FuncaoFuncionario, OperacaoResposta, UsuarioResposta } from "@/api";
 import { ErroApi } from "@/api/erros";
+import { lerPendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import { guardarSessao, lerSessao, limparSessao, reiniciarSessaoParaTestes } from "@/api/sessao";
 import { PERMISSAO_DA_ACAO, PERMISSOES, acoesDisponiveis, type Permissao } from "@/auth/permissoes";
 import { executar } from "@/store/acoes";
@@ -353,6 +354,23 @@ describe("integração Front ↔ API real", () => {
       assert.ok(final.finalizada_em);
     });
 
+    let pendenciasAntes = 0;
+
+    test("Painel · indicador de pendências finalizadas: conta só ocorrências ABERTAS de operações FINALIZADAS (qualquer perfil)", async () => {
+      for (const chave of ["recepcao", "inspetor", "operador", "supervisor"]) {
+        como(chave);
+        const p = await lerPendenciasFinalizadas((c) => gestaoApi.listarOcorrencias(c));
+        assert.equal(p.situacao, "ok", `${chave} consegue ler o indicador`);
+        if (p.situacao !== "ok") return;
+        assert.ok(p.quantidade >= 1, "a ocorrência da operação finalizada está contada");
+        const abertas = await gestaoApi.listarOcorrencias({ estado: "ABERTA", limite: 500 });
+        const manual = abertas.itens.filter((i) => i.operacao.estado === "FINALIZADO").length;
+        assert.equal(p.quantidade, manual, "conta ocorrências, e só as de operações finalizadas");
+        assert.ok(p.quantidade <= abertas.abertas);
+        pendenciasAntes = p.quantidade;
+      }
+    });
+
     test("E6.2 · gestão global: a ocorrência da operação FINALIZADA é consultada, resolvida e continua registrada", async () => {
       como("supervisor");
       const op = await operacoesApi.consultarOperacao(id);
@@ -386,6 +404,13 @@ describe("integração Front ↔ API real", () => {
       assert.ok(!(await gestaoApi.listarOcorrencias({ estado: "ABERTA", placa: op.caminhao.placa })).itens.some((i) => i.ocorrencia.id === alvo.id));
       assert.ok((await gestaoApi.listarOcorrencias({ estado: "RESOLVIDA", placa: op.caminhao.placa })).itens.some((i) => i.ocorrencia.id === alvo.id), "continua consultável");
       await assert.rejects(operacoesApi.resolverOcorrencia(id, alvo.id), falhaCom(409));
+    });
+
+    test("Painel · indicador de pendências finalizadas: cai em 1 depois de resolver, no ciclo seguinte", async () => {
+      como("recepcao");
+      const p = await lerPendenciasFinalizadas((c) => gestaoApi.listarOcorrencias(c));
+      assert.equal(p.situacao, "ok");
+      if (p.situacao === "ok") assert.equal(p.quantidade, pendenciasAntes - 1);
     });
 
     test("E6.2 · consulta global: sem sessão é 401; filtro inválido é 422", async () => {

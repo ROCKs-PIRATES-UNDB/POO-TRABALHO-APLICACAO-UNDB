@@ -19,6 +19,7 @@ import type {
   RecursosResposta,
   RelatorioResposta,
 } from "@/api/contrato";
+import type { PendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import type { RelatorioTempos } from "@/types/terminal";
 import type {
   DashboardProposto,
@@ -52,6 +53,11 @@ export interface Terminal {
   entrada: Array<{ operacao_id: string; vagas: OpcaoVaga[] }>;
   /** Funcionários conhecidos (só o administrador lista todos; os demais veem a si mesmos). */
   funcionarios: Array<{ id: string; nome: string; funcao: FuncaoFuncionario }>;
+  /**
+   * Ocorrências abertas de operações já finalizadas (indicador secundário do Painel). Não entram
+   * em `ocorrencias`, que é só das operações ativas e alimenta "Atenção agora".
+   */
+  pendenciasFinalizadas: PendenciasFinalizadas;
 }
 
 /** Respostas brutas da API que formam uma fotografia do terminal. */
@@ -62,6 +68,7 @@ export interface RespostasTerminal {
   operacoes: OperacaoResposta[];
   relatorio: RelatorioResposta;
   funcionarios: Terminal["funcionarios"];
+  pendenciasFinalizadas: PendenciasFinalizadas;
 }
 
 const compararCodigo = (a: string, b: string) => a.localeCompare(b, "pt-BR", { numeric: true });
@@ -100,5 +107,6 @@ export function montarTerminal(r: RespostasTerminal, agora: Date): Terminal {
     compativeis: [],
     entrada,
     funcionarios: r.funcionarios,
+    pendenciasFinalizadas: r.pendenciasFinalizadas,
   };
 }

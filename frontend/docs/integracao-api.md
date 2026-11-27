@@ -60,6 +60,13 @@ O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—
 - Paginação: 50 por vez, "Mostrar mais" até esgotar o `total`. Relê a lista a cada atualização do painel (30 s) e após ações.
 - Estados tratados: carregando, vazio, filtro sem resultado, erro de comunicação com "Tentar novamente", erro ao resolver, sucesso, sem permissão.
 
+## Pendências de operações finalizadas no Painel
+
+- Indicador secundário logo abaixo do título de "Atenção agora": `N pendências de operações finalizadas →` (link para `/ocorrencias`) e "Não fazem parte do fluxo operacional atual.". Conta **ocorrências** (não operações) com estado `ABERTA` cuja operação está `FINALIZADO`. Some somente quando a contagem é completa e zero (sem espaço reservado); numa leitura parcial sem achados ele permanece, como verificação incompleta (ver abaixo). Visível a qualquer perfil que acesse o Painel; não oferece ação, só leva à tela global.
+- Não entra no contador nem na lista de "Atenção agora", que continuam só com operações ativas. Consultar e resolver essas pendências continua sendo feito em `/ocorrencias` (resolver exige a permissão `resolver_ocorrencia`; o servidor decide).
+- Origem: mesma `GET /occurrences?estado=ABERTA&limite=500` da tela global, lida junto do ciclo de atualização do Painel (30 s, sem polling próprio) em `store/carregar-terminal.ts`; a contagem filtra `operacao.estado` da própria resposta (`lib/pendencias-finalizadas.ts`). Com mais abertas do que a página traz (500), a contagem é parcial: o texto vira "pelo menos N …" (mínimo comprovado, nunca total exato nem "mais de N"); e se nenhuma finalizada aparece na página incompleta, o indicador não some: mostra "Pendências de operações finalizadas não verificadas por completo" (zero só é afirmado com contagem completa).
+- Falha nessa consulta não derruba o Painel nem vira zero: mostra o aviso discreto "Não foi possível verificar as pendências de operações finalizadas." até a próxima atualização.
+
 ## Observações sobre o contrato
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.
@@ -67,7 +74,7 @@ O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—
 
 ## Testes
 
-- `npm test`: 79 unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo, rótulos). Mocks de `fetch` ficam só em `src/testes/`.
+- `npm test`: 97 unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo, rótulos). Mocks de `fetch` ficam só em `src/testes/`.
 - `npm run test:integracao`: 36 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, **matriz função × ação: o que a UI oferece coincide com o que o servidor aceita**, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins e placas únicos por execução; pode ser repetido) e **não** deve ser apontado para um banco de produção.
 - `tests-e2e/`: roteiros no navegador (Playwright) contra o servidor real, fora de `npm test` e do CI; ver `tests-e2e/README.md`. Resultado da Etapa 6.1 em `docs/validacao-e2e-etapa-6-1.md`; da 6.2 em `ocorrencias-globais.js` (ver `../server/docs/etapa-6-2-ocorrencias-globais.md`).
 - Não coberto por testes automatizados no CI: renderização dos componentes (não há testes de componente no projeto); essa camada é verificada pelos roteiros E2E.
