@@ -2,12 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { motoristasApi } from "@/api";
 import { mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
 import { ROTULO_FUNCAO } from "@/auth/permissoes";
 import { ContextPanel } from "@/components/layout/context-panel";
 import { CARACTERISTICAS, etapaInicialEsperada } from "@/lib/etapas";
+import {
+  BuscaDeMotorista,
+  TEXTO_DO_AVISO,
+  avisoVigente,
+  comNomeDoCadastro,
+  nomeAposMudarDocumento,
+  nomeConformeCadastro,
+  type NomeDoCadastro,
+  type ResultadoDaBusca,
+} from "@/lib/motorista-por-documento";
 import { etapaLonga, rotuloCaracteristica } from "@/lib/terminal";
 import { montarHref } from "@/lib/terminal-contexto";
 import {
@@ -55,6 +66,10 @@ const FECHAR = "/dashboard";
  * caminhão pela placa, do motorista pelo documento, responsável) são do servidor; aqui só se
  * coletam os dados e se mostra o resultado.
  * O layout do formulário é HIPÓTESE de design: o Figma aprovado não tem a tela.
+ *
+ * Ao sair do campo Documento, o motorista já cadastrado com esse documento (busca exata) preenche o
+ * nome; o nome do cadastro prevalece sobre o digitado. É só apoio: a regra de cadastro (D4-M) é do
+ * servidor, que continua decidindo no registro da chegada.
  */
 export function FormChegada() {
   const router = useRouter();
@@ -68,6 +83,34 @@ export function FormChegada() {
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // Nome que veio do cadastro (autopreenchimento) e o rascunho vigente para a resposta assíncrona.
+  const [origemDoNome, setOrigemDoNome] = useState<NomeDoCadastro | null>(null);
+  const rascunhoAtual = useRef(d);
+  useEffect(() => {
+    rascunhoAtual.current = d;
+  }, [d]);
+  // Uma consulta por vez; ao sair do formulário nada do que está a caminho vale (ver o controlador).
+  const busca = useRef<BuscaDeMotorista | null>(null);
+  useEffect(() => {
+    const controlador = new BuscaDeMotorista(
+      motoristasApi.buscarMotoristaPorDocumento,
+      () => rascunhoAtual.current.documento_motorista,
+      ({ motorista }: ResultadoDaBusca) => {
+        if (!motorista) {
+          setOrigemDoNome(null);
+          return;
+        }
+        const aplicado = nomeConformeCadastro(rascunhoAtual.current.nome_motorista, motorista.nome);
+        setD((a) => comNomeDoCadastro(a, aplicado.nome));
+        setOrigemDoNome(aplicado);
+      },
+    );
+    busca.current = controlador;
+    return () => {
+      controlador.invalidar();
+      busca.current = null;
+    };
+  }, []);
 
   const sujo = JSON.stringify(d) !== JSON.stringify(VAZIO);
   const erros = useMemo(() => validarNovaOperacao(d), [d]);
@@ -107,6 +150,26 @@ export function FormChegada() {
       }),
     }));
   };
+
+  /** Documento alterado: o resultado anterior não vale mais e o nome escrito por ele sai. */
+  const aoMudarDocumento = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const valor = e.target.value;
+    busca.current?.invalidar();
+    setD((a) => ({
+      ...a,
+      documento_motorista: valor,
+      nome_motorista: nomeAposMudarDocumento(a.nome_motorista, origemDoNome),
+    }));
+    setOrigemDoNome(null);
+  };
+
+  /** Ao sair do campo (não a cada tecla): procura o motorista pelo documento, se puder registrar. */
+  const aoSairDoDocumento = () => {
+    tocar("documento_motorista");
+    if (pode("registrar_chegada")) busca.current?.consultar(d.documento_motorista);
+  };
+
+  const aviso = avisoVigente(d.nome_motorista, origemDoNome);
 
   const alternarCaracteristica = (c: CaracteristicaCarga) =>
     setD((a) => {
@@ -196,8 +259,27 @@ export function FormChegada() {
             </span>
           </p>
         )}
-        <CampoTexto rotulo="Motorista" autoComplete="off" {...campoTexto("nome_motorista")} />
-        <CampoTexto rotulo="Documento do motorista" placeholder="CPF ou CNH" autoComplete="off" {...campoTexto("documento_motorista")} />
+        <CampoTexto
+          rotulo="Motorista"
+          autoComplete="off"
+          dica={
+            aviso && (
+              <span className="inline-flex items-start gap-1">
+                <Info className="mt-px size-3.5 shrink-0 text-brand" aria-hidden="true" />
+                <span>{TEXTO_DO_AVISO[aviso]}</span>
+              </span>
+            )
+          }
+          {...campoTexto("nome_motorista")}
+        />
+        <CampoTexto
+          rotulo="Documento do motorista"
+          placeholder="CPF ou CNH"
+          autoComplete="off"
+          {...campoTexto("documento_motorista")}
+          onChange={aoMudarDocumento}
+          onBlur={aoSairDoDocumento}
+        />
         <CampoTexto rotulo="Transportadora" autoComplete="off" {...campoTexto("transportadora")} />
 
         <GrupoEscolha legenda="Operação" erro={erroDe("tipo")} className="sm:flex-row sm:[&>*]:flex-1">

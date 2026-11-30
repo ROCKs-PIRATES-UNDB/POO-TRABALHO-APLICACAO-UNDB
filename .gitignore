@@ -2,3 +2,6 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
+
+# Artefatos gerados pelo Claude (relatórios, diffs, capturas)
+Claude outputs/

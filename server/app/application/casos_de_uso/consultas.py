@@ -24,10 +24,11 @@ from app.application.repositorios import (
 )
 from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.core.tempo import Relogio
-from app.domain.cadastro import normalizar_placa
+from app.domain.cadastro import Motorista, normalizar_placa
 from app.domain.erros import ErroDeValidacao
 from app.domain.fila import FilaAtendimento, ItemFila
 from app.domain.operacao import Operacao
+from app.domain.permissoes import POLITICA_VIGENTE, REGISTRAR_CHEGADA, PoliticaDeFuncoes
 from app.domain.recursos import Recursos
 from app.domain.tipos import (
     CaracteristicaCarga,
@@ -105,6 +106,34 @@ class ListarOperacoesAnteriores:
             return uow.operacoes.listar_anteriores_da_placa(
                 canonica, limite=limite, deslocamento=deslocamento
             )
+
+
+class ConsultarMotoristaPorDocumento:
+    """Motorista já cadastrado com este documento, ou ``None`` (ajuda no registro da chegada).
+
+    Só leitura. A busca é por **igualdade exata** do documento normalizado (D4-M,
+    ``normalizar_documento``): não existe busca por fragmento, então a consulta não permite
+    "adivinhar" nomes a partir de pedaços de CPF/CNH. Quem consulta precisa poder registrar chegadas
+    (``REGISTRAR_CHEGADA``), a mesma permissão de quem usa o resultado; a conferência vem antes de
+    qualquer leitura do cadastro.
+
+    A consulta NÃO muda a regra de cadastro: o registro da chegada continua decidindo sozinho, pelo
+    documento, se reaproveita o motorista ou cria um (D4-M). O resultado é só um auxílio de tela.
+    """
+
+    def __init__(
+        self,
+        fabrica: FabricaDeUnidadeDeTrabalho,
+        politica: PoliticaDeFuncoes = POLITICA_VIGENTE,
+    ) -> None:
+        self._fabrica = fabrica
+        self._politica = politica
+
+    def executar(self, documento: str, *, responsavel_id: UUID) -> Motorista | None:
+        with self._fabrica() as uow:  # sem commit: nada é gravado
+            responsavel = uow.funcionarios.obter(responsavel_id)
+            self._politica.verificar(REGISTRAR_CHEGADA, responsavel)
+            return uow.motoristas.buscar_por_documento(documento)
 
 
 class ListarRecursos:

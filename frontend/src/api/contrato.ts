@@ -20,6 +20,10 @@ export interface AreaResposta {
   refrigerada: boolean;
 }
 
+export interface BuscaDeMotoristaResposta {
+  motorista: MotoristaResposta | null;
+}
+
 export interface CaminhaoQueMaisEsperouResposta {
   espera_total_minutos: number;
   maior_espera_minutos: number;

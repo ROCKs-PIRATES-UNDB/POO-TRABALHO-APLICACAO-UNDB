@@ -86,6 +86,17 @@ O Terminal precisa do detalhe de cada operação ativa (histórico, ocorrências
 - Origem: mesma `GET /occurrences?estado=ABERTA&limite=500` da tela global, lida junto do ciclo de atualização do Painel (30 s, sem polling próprio) em `store/carregar-terminal.ts`; a contagem filtra `operacao.estado` da própria resposta (`lib/pendencias-finalizadas.ts`). Com mais abertas do que a página traz (500), a contagem é parcial: o texto vira "pelo menos N …" (mínimo comprovado, nunca total exato nem "mais de N"); e se nenhuma finalizada aparece na página incompleta, o indicador não some: mostra "Pendências de operações finalizadas não verificadas por completo" (zero só é afirmado com contagem completa).
 - Falha nessa consulta não derruba o Painel nem vira zero: mostra o aviso discreto "Não foi possível verificar as pendências de operações finalizadas." até a próxima atualização.
 
+## Motorista pelo documento no registro de chegada
+
+Ao sair do campo **Documento do motorista**, o formulário de chegada (`form-chegada.tsx`) procura o motorista já cadastrado com aquele documento e, se existir, preenche o nome.
+
+- **Endpoint:** `GET /drivers/lookup?documento=` (`motoristasApi.buscarMotoristaPorDocumento`), só leitura. Busca **exata** pelo documento normalizado no servidor (a mesma normalização da regra D4-M); não há busca parcial. Resposta `{ motorista: { id, nome, documento } | null }`: documento sem cadastro é **HTTP 200 com `motorista: null`**, não erro. Exige a permissão de registrar chegada (recepção, supervisão, administração); sem token, 401; sem a permissão, 403; documento vazio ou sem letras/dígitos, 422.
+- **Nome do cadastro prevalece:** com motorista encontrado, o campo Motorista recebe o nome do cadastro mesmo que outro nome tenha sido digitado antes, e aparece o aviso discreto sob o campo ("Nome preenchido/atualizado/conforme o cadastro existente."). Sem cadastro, o nome segue livre.
+- **Só apoio de tela:** o cadastro e o reaproveitamento continuam exclusivamente no registro da chegada (`POST /operations`, D4-M: mesmo documento = mesmo cadastro, o nome gravado permanece). O Front não valida CPF/CNH nem duplica essa regra; a "chave" de `lib/motorista-por-documento.ts` serve só para não repetir consultas.
+- **Quando consulta:** ao sair do campo (não a cada tecla), uma consulta por vez, sem repetir o mesmo documento (em qualquer grafia) e só para quem tem a permissão de registrar chegada. Alterar o documento aborta a consulta em andamento (`AbortController`), descarta respostas antigas e limpa o nome que o próprio sistema tinha escrito (ele pertence ao documento anterior); um nome digitado ou editado pela pessoa permanece. Falha (rede, 403, 5xx) não preenche nada e não impede o registro.
+- **Preenchimento pela placa** continua igual (só completa campos vazios). Ele não dispara a consulta: o nome vem da operação ativa daquela placa.
+- **Log:** o documento vai na query string, então o servidor mascara `documento=` nos logs de acesso (`***`) e nenhum erro devolve o valor enviado.
+
 ## Observações sobre o contrato
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.

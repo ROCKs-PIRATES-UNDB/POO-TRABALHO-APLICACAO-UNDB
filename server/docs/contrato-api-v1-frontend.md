@@ -58,6 +58,7 @@ em `permissoes`; ela só é conferida pelo servidor.
 
 | Rota | Quem | Observação |
 |---|---|---|
+| `GET /drivers/lookup?documento=` | recepção+ (a permissão de registrar chegada) | motorista **já cadastrado** com o documento, só leitura (apoio ao registro da chegada). Igualdade exata do documento normalizado (D4-M: letras e dígitos, em maiúsculas; sem busca parcial). Resposta `{motorista: {id, nome, documento} | null}`: **200 com `motorista: null`** quando não há cadastro. 401 sem token; 403 sem a permissão (conferida antes de ler o cadastro); 422 se o documento for vazio ou sem letras/dígitos (o valor enviado não volta na resposta). Não cria nem altera cadastro: quem decide reaproveitar ou criar o motorista continua sendo `POST /operations`. O servidor mascara `documento=` nos logs de acesso |
 | `POST /operations/{id}/start` | operador habilitado | 200 sempre que o pedido é válido; `iniciada=false` + `faltando[]` quando ficou `AGUARDANDO_RECURSO` |
 | `GET /operations/{id}/allocation-preview` | operador | o que seria reservado, sem reservar |
 | `POST /operations/{id}/interrupt` | operador+ | `{descricao, equipamento_quebrado?, severidade?, impacto?}` |

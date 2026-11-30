@@ -26,6 +26,7 @@ from app.application.casos_de_uso import (
     AlterarManutencao,
     AutorizarEntrada,
     CancelarOperacao,
+    ConsultarMotoristaPorDocumento,
     ConsultarOperacao,
     FinalizarOperacao,
     IniciarOperacao,
@@ -133,6 +134,10 @@ def get_listar_detalhes_das_operacoes_ativas(
 
 def get_listar_operacoes_anteriores(fabrica: Fabrica) -> ListarOperacoesAnteriores:
     return ListarOperacoesAnteriores(fabrica)
+
+
+def get_consultar_motorista_por_documento(fabrica: Fabrica) -> ConsultarMotoristaPorDocumento:
+    return ConsultarMotoristaPorDocumento(fabrica)
 
 
 # --- autenticação (D5-R) ----------------------------------------------------------------------

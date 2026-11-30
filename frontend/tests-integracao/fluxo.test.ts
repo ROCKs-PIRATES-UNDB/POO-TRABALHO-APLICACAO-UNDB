@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { authApi, funcionariosApi, gestaoApi, operacoesApi, recursosApi } from "@/api";
+import { authApi, funcionariosApi, gestaoApi, motoristasApi, operacoesApi, recursosApi } from "@/api";
 import type { FuncaoFuncionario, OperacaoResposta, UsuarioResposta } from "@/api";
 import { ErroApi } from "@/api/erros";
 import { lerPendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
@@ -451,6 +451,25 @@ describe("integração Front ↔ API real", () => {
       como("supervisor");
       await operacoesApi.cancelarOperacao(a.id, { motivo: "teste" });
       await operacoesApi.cancelarOperacao(b.id, { motivo: "teste" });
+    });
+
+    test("busca de motorista por documento: exata, 200 com null sem cadastro, só para quem registra chegada", async () => {
+      como("recepcao");
+      const doc = `LKP${sufixo}88`;
+      assert.equal((await motoristasApi.buscarMotoristaPorDocumento(doc)).motorista, null);
+      const a = await chegada({ motorista: { nome: "Nome Cadastrado", documento: doc } });
+      const achado = await motoristasApi.buscarMotoristaPorDocumento(` ${doc.toLowerCase().slice(0, 3)}-${doc.slice(3)} `);
+      assert.equal(achado.motorista?.id, a.motorista.id);
+      assert.equal(achado.motorista?.nome, "Nome Cadastrado");
+      assert.equal(achado.motorista?.documento, doc.toUpperCase());
+      assert.equal((await motoristasApi.buscarMotoristaPorDocumento(doc.slice(0, -1))).motorista, null); // sem parcial
+      await assert.rejects(() => motoristasApi.buscarMotoristaPorDocumento(" - . "), falhaCom(422));
+      como("operador");
+      await assert.rejects(() => motoristasApi.buscarMotoristaPorDocumento(doc), falhaCom(403));
+      limparSessao();
+      await assert.rejects(() => motoristasApi.buscarMotoristaPorDocumento(doc), falhaCom(401));
+      como("supervisor");
+      await operacoesApi.cancelarOperacao(a.id, { motivo: "teste" });
     });
 
     test("documentação irregular abre ocorrência e mantém a etapa; regular avança", async () => {

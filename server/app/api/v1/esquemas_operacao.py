@@ -118,6 +118,13 @@ class MotoristaResposta(BaseModel):
     documento: str
 
 
+class BuscaDeMotoristaResposta(BaseModel):
+    """Resultado de ``GET /drivers/lookup``. Não achar o motorista não é erro: ``motorista`` vem
+    ``null`` (HTTP 200) e o nome segue livre para quem registra a chegada."""
+
+    motorista: MotoristaResposta | None
+
+
 class CargaResposta(BaseModel):
     descricao: str
     caracteristicas: list[CaracteristicaCarga]

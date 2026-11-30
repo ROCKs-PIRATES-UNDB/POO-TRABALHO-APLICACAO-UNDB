@@ -18,6 +18,7 @@ from app.application.casos_de_uso.consultar_operacao import (
     ListarDetalhesDasOperacoesAtivas,
 )
 from app.application.casos_de_uso.consultas import (
+    ConsultarMotoristaPorDocumento,
     FinalizadasNoPeriodo,
     ListarOcorrencias,
     ListarOperacoes,
@@ -74,6 +75,7 @@ from app.application.casos_de_uso.visao import VisaoDaOperacao
 
 __all__ = [
     "AlterarInterdicao",
+    "ConsultarMotoristaPorDocumento",
     "AlterarManutencao",
     "ComandoInterdicao",
     "ComandoManutencao",

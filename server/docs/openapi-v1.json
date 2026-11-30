@@ -87,6 +87,26 @@
         "title": "AreaResposta",
         "type": "object"
       },
+      "BuscaDeMotoristaResposta": {
+        "description": "Resultado de ``GET /drivers/lookup``. Não achar o motorista não é erro: ``motorista`` vem\n``null`` (HTTP 200) e o nome segue livre para quem registra a chegada.",
+        "properties": {
+          "motorista": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MotoristaResposta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "motorista"
+        ],
+        "title": "BuscaDeMotoristaResposta",
+        "type": "object"
+      },
       "CaminhaoQueMaisEsperouResposta": {
         "description": "Uma linha do ranking por caminhão: UMA placa, com as esperas das operações somadas.",
         "properties": {
@@ -3050,6 +3070,56 @@
         "summary": "Painel operacional",
         "tags": [
           "Gestão"
+        ]
+      }
+    },
+    "/api/v1/drivers/lookup": {
+      "get": {
+        "operationId": "buscar_motorista_api_v1_drivers_lookup_get",
+        "parameters": [
+          {
+            "description": "CPF/CNH em qualquer grafia; comparado exatamente, sem busca parcial",
+            "in": "query",
+            "name": "documento",
+            "required": true,
+            "schema": {
+              "description": "CPF/CNH em qualquer grafia; comparado exatamente, sem busca parcial",
+              "minLength": 1,
+              "title": "Documento",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuscaDeMotoristaResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Motorista já cadastrado com o documento (busca exata); null se não houver",
+        "tags": [
+          "Motoristas"
         ]
       }
     },
