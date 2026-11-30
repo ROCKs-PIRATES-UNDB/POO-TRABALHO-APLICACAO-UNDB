@@ -11,12 +11,29 @@ import { BotaoAcao } from "@/components/terminal/actions";
 import { CampoSelecao, CampoTexto, Erro, Escolha, GrupoEscolha } from "@/components/terminal/campos";
 import { Dialogo } from "@/components/terminal/dialogo";
 import { Badge } from "@/components/ui/badge";
+import { FILTROS_VAZIOS, filtrarFuncionarios, temFiltroAtivo, type FiltrosFuncionarios } from "@/lib/filtrar-funcionarios";
 import { avisar } from "@/store/avisos";
 
 const FUNCOES = Object.keys(ROTULO_FUNCAO) as FuncaoFuncionario[];
 const TIPOS: TipoOperacao[] = ["carga", "descarga"];
 const MINIMO_SENHA = 12;
 const MAXIMO_SENHA = 128;
+
+const OPCOES_FUNCAO = [
+  { valor: "todas", rotulo: "Todas" },
+  ...FUNCOES.map((f) => ({ valor: f, rotulo: ROTULO_FUNCAO[f] })),
+];
+const OPCOES_HABILITACAO = [
+  { valor: "todas", rotulo: "Todas" },
+  { valor: "carga", rotulo: "Carga" },
+  { valor: "descarga", rotulo: "Descarga" },
+  { valor: "nenhuma", rotulo: "Sem habilitação" },
+];
+const OPCOES_SITUACAO = [
+  { valor: "todos", rotulo: "Todos" },
+  { valor: "ativos", rotulo: "Ativos" },
+  { valor: "inativos", rotulo: "Inativos" },
+];
 
 type Modo =
   | { tipo: "criar" }
@@ -192,6 +209,8 @@ export function FuncionariosView() {
   const [lista, setLista] = useState<FuncionarioResposta[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [modo, setModo] = useState<Modo | null>(null);
+  const [filtros, setFiltros] = useState<FiltrosFuncionarios>(FILTROS_VAZIOS);
+  const mudar = (parcial: Partial<FiltrosFuncionarios>) => setFiltros((atual) => ({ ...atual, ...parcial }));
 
   const carregar = useCallback(async () => {
     try {
@@ -216,6 +235,9 @@ export function FuncionariosView() {
     );
   }
 
+  const visiveis = lista ? filtrarFuncionarios(lista, filtros) : [];
+  const filtrando = temFiltroAtivo(filtros);
+
   return (
     <main className="flex flex-col gap-6 p-6">
       <PageHeader
@@ -235,12 +257,51 @@ export function FuncionariosView() {
         </div>
       )}
       <Cartao>
-        <CabecalhoCartao titulo="Equipe" contagem={lista ? `${lista.length} cadastrados` : undefined} />
+        <CabecalhoCartao
+          titulo="Equipe"
+          contagem={lista ? (filtrando ? `${visiveis.length} de ${lista.length} funcionários` : `${lista.length} cadastrados`) : undefined}
+        />
+        {lista && lista.length > 0 && (
+          <div role="search" aria-label="Filtrar funcionários" className="grid gap-3 border-b border-line px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+            <CampoTexto
+              rotulo="Buscar por nome"
+              type="search"
+              autoComplete="off"
+              placeholder="Nome do funcionário"
+              value={filtros.nome}
+              onChange={(e) => mudar({ nome: e.target.value })}
+            />
+            <CampoSelecao
+              rotulo="Função"
+              value={filtros.funcao}
+              onChange={(e) => mudar({ funcao: e.target.value as FiltrosFuncionarios["funcao"] })}
+              opcoes={OPCOES_FUNCAO}
+            />
+            <CampoSelecao
+              rotulo="Habilitação"
+              value={filtros.habilitacao}
+              onChange={(e) => mudar({ habilitacao: e.target.value as FiltrosFuncionarios["habilitacao"] })}
+              opcoes={OPCOES_HABILITACAO}
+            />
+            <CampoSelecao
+              rotulo="Situação"
+              value={filtros.situacao}
+              onChange={(e) => mudar({ situacao: e.target.value as FiltrosFuncionarios["situacao"] })}
+              opcoes={OPCOES_SITUACAO}
+            />
+          </div>
+        )}
         {!lista && !erro && <p className="px-5 py-4 text-sm text-t2" role="status">Carregando…</p>}
         {lista && lista.length === 0 && <p className="px-5 py-4 text-sm text-t2">Nenhum funcionário cadastrado.</p>}
-        {lista && lista.length > 0 && (
+        {lista && lista.length > 0 && visiveis.length === 0 && (
+          <div role="status" className="flex flex-col items-start gap-3 px-5 py-4">
+            <p className="text-sm text-t2">Nenhum funcionário encontrado com esses filtros.</p>
+            <BotaoAcao variante="outline" tamanho="sm" onClick={() => setFiltros(FILTROS_VAZIOS)}>Limpar filtros</BotaoAcao>
+          </div>
+        )}
+        {lista && visiveis.length > 0 && (
           <ul className="divide-y divide-line">
-            {lista.map((f) => (
+            {visiveis.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate text-sm font-medium text-t1">{f.nome}</span>
