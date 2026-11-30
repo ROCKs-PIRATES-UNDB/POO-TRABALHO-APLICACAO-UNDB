@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { EsqueletoPagina } from "@/components/layout/esqueleto";
 import { useContextoTerminal, useParametros } from "@/store/use-contexto";
+import { HREF_TODAS_OCORRENCIAS, destaquesDeAtencao, seloDeAtencao } from "@/lib/atencao-agora";
 import { ContextPanel } from "@/components/layout/context-panel";
 import { Cartao, PageHeader, Secao } from "@/components/layout/page-header";
 import { FormChegada } from "@/components/terminal/form-chegada";
@@ -74,6 +75,8 @@ export function PainelView() {
   const idsAfetados = new Set(afetadas.map((a) => a.op.id));
 
   const proximos = t.fila.slice(0, 3);
+  // "Atenção agora" é um resumo: as mais graves (ordem de `t.abertas`), no máximo LIMITE_ATENCAO_AGORA.
+  const atencao = destaquesDeAtencao(t.abertas);
 
   // Vagas: contagens derivadas do estado do recurso + área interditada.
   const vagas = t.recursos.vagas;
@@ -99,13 +102,13 @@ export function PainelView() {
 
         <Secao
           titulo="Atenção agora"
-          selo={`${t.abertas.length} ${t.abertas.length === 1 ? "aberta" : "abertas"}`}
+          selo={seloDeAtencao(atencao.exibidas.length, atencao.total)}
           nota="Mais graves primeiro"
         >
           <IndicadorPendencias pendencias={t.pendenciasFinalizadas} />
           <Cartao>
-            {t.abertas.length ? (
-              t.abertas.map((o) => {
+            {atencao.exibidas.length ? (
+              atencao.exibidas.map((o) => {
                 const m = t.metrica(o);
                 return (
                   <OccurrenceRow
@@ -126,6 +129,17 @@ export function PainelView() {
               <p className="px-5 py-8 text-sm text-t2">Nenhuma ocorrência aberta no momento.</p>
             )}
           </Cartao>
+          {atencao.temOcultas && (
+            <p className="mt-2.5 text-sm">
+              <Link
+                href={HREF_TODAS_OCORRENCIAS}
+                className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline active:opacity-80"
+              >
+                Ver todas as ocorrências
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </p>
+          )}
         </Secao>
 
         <Secao
