@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { ErroApi } from "../erros";
 import { guardarSessao, reiniciarSessaoParaTestes } from "../sessao";
 import { instalarJanela, simularFetch } from "../../testes/ambiente";
-import { listarDescricoesDeCarga, opcoesDeEntrada } from "./operacoes";
+import { listarDescricoesDeCarga, opcoesDeEntrada, preverAlocacao } from "./operacoes";
 
 let restaurar: () => void = () => {};
 beforeEach(() => {
@@ -99,4 +99,41 @@ describe("opcoesDeEntrada", () => {
       );
     });
   }
+});
+
+describe("preverAlocacao", () => {
+  const previa = { completa: true, faltando: [], vaga: null, doca: null, equipamento: null };
+
+  test("GET /operations/{id}/allocation-preview com token, sem corpo e sem query", async () => {
+    const s = simularFetch(() => ({ status: 200, corpo: previa }));
+    restaurar = s.restaurar;
+    assert.deepEqual(await preverAlocacao("op/1"), previa);
+    const c = s.chamadas[0];
+    assert.equal(c.metodo, "GET");
+    assert.equal(c.url.pathname, "/api/v1/operations/op%2F1/allocation-preview");
+    assert.equal(c.url.search, "");
+    assert.equal(c.cabecalhos.Authorization, "Bearer tok-9");
+  });
+
+  test("repassa o AbortSignal ao fetch e abortar rejeita com AbortError (não com ErroApi)", async () => {
+    const original = globalThis.fetch;
+    let recebido: AbortSignal | null | undefined;
+    globalThis.fetch = ((_url: RequestInfo | URL, init?: RequestInit) => {
+      recebido = init?.signal;
+      return new Promise<Response>((_res, rej) => {
+        init?.signal?.addEventListener("abort", () => rej(new DOMException("Aborted", "AbortError")));
+      });
+    }) as typeof fetch;
+    restaurar = () => {
+      globalThis.fetch = original;
+    };
+    const controle = new AbortController();
+    const pendente = preverAlocacao("op-1", controle.signal);
+    assert.equal(recebido, controle.signal);
+    controle.abort();
+    await assert.rejects(
+      () => pendente,
+      (e: unknown) => e instanceof DOMException && e.name === "AbortError" && !(e instanceof ErroApi),
+    );
+  });
 });

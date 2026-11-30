@@ -80,7 +80,8 @@ export const opcoesDeEntrada = (id: string, signal?: AbortSignal) =>
 export const iniciarOperacao = (id: string) => api.post<InicioResposta>(`${base(id)}/start`);
 
 /** Só OPERADOR. O que seria reservado, sem reservar. */
-export const preverAlocacao = (id: string) => api.get<PrevisaoResposta>(`${base(id)}/allocation-preview`);
+export const preverAlocacao = (id: string, signal?: AbortSignal) =>
+  api.get<PrevisaoResposta>(`${base(id)}/allocation-preview`, { signal });
 
 export const interromperOperacao = (id: string, dados: InterrupcaoEntrada) =>
   api.post<OperacaoResposta>(`${base(id)}/interrupt`, dados);

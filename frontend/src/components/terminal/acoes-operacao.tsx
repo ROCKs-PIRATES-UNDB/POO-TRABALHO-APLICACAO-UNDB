@@ -10,11 +10,20 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { operacoesApi, type PrevisaoResposta } from "@/api";
+import { operacoesApi } from "@/api";
 import { ErroApi, mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
 import { acoesDisponiveis, type AcaoPrincipal } from "@/auth/permissoes";
 import { vagaMarcada } from "@/lib/opcoes-de-entrada";
+import {
+  INTERVALO_DA_PREVIA_MS,
+  PREVIA_INICIAL,
+  ambienteDoNavegador,
+  criarPrevia,
+  iniciarAtualizacaoPeriodica,
+  rotuloDoBotaoIniciar,
+  type EstadoPrevia,
+} from "@/lib/previa-de-alocacao";
 import { ROTULO_IMPACTO, ROTULO_TIPO_OCORRENCIA, etapaLonga, recursosDaOperacao } from "@/lib/terminal";
 import type { TerminalCarregado } from "@/lib/terminal-contexto";
 import { avisar } from "@/store/avisos";
@@ -208,33 +217,36 @@ function FormEntrada({ op, fechar }: { op: Operacao; fechar: () => void }) {
 /** Operação interrompida que volta pela alocação: já iniciou alguma vez e voltou a aguardar recurso. */
 const ehRetomada = (op: Operacao) => op.estado === "AGUARDANDO_RECURSO" && op.iniciada_em !== null;
 
-interface Previa {
-  status: "carregando" | "pronto" | "erro";
-  dados: PrevisaoResposta | null;
-  erro: string | null;
-}
-
 /**
  * Prévia da alocação feita pelo servidor (`GET .../allocation-preview`, só OPERADOR). Nada é
- * decidido aqui: o front só mostra o que o servidor reservaria. Relê quando os dados do
- * terminal são atualizados.
+ * decidido aqui: o front só mostra o que o servidor reservaria.
+ *
+ * - painel "Próximo passo" (`dialogo` falso): relê quando os dados do terminal são atualizados
+ *   (polling global de 30 s e depois de cada ação);
+ * - diálogo de início (`dialogo` verdadeiro): consulta ao abrir e relê em silêncio a cada
+ *   `INTERVALO_DA_PREVIA_MS`, só com a aba visível e na hora em que ela volta. Uma falha na releitura
+ *   mantém a última prévia (não é "sem recursos") e `mudou` avisa quando a alocação prevista mudou.
+ *   Ao fechar o diálogo o hook é desmontado: o intervalo para e respostas pendentes são descartadas.
  */
-function usePrevia(operacaoId: string, ativo: boolean): Previa {
+function usePrevia(operacaoId: string, ativo: boolean, dialogo = false): EstadoPrevia {
   const { atualizadoEm } = useFotoTerminal();
-  const [previa, setPrevia] = useState<Previa>({ status: "carregando", dados: null, erro: null });
+  const gatilho = dialogo ? null : atualizadoEm; // no diálogo, o intervalo próprio substitui o do terminal
+  const [previa, setPrevia] = useState<EstadoPrevia>(PREVIA_INICIAL);
   useEffect(() => {
     if (!ativo) return;
-    let vigente = true;
-    operacoesApi
-      .preverAlocacao(operacaoId)
-      .then((dados) => vigente && setPrevia({ status: "pronto", dados, erro: null }))
-      .catch((x: unknown) =>
-        vigente && setPrevia({ status: "erro", dados: null, erro: mensagemDeErro(x, "Não foi possível consultar os recursos.") }),
-      );
+    const controle = criarPrevia({
+      consultar: (signal) => operacoesApi.preverAlocacao(operacaoId, signal),
+      mensagemDeErro: (x) => mensagemDeErro(x, "Não foi possível consultar os recursos."),
+      aoMudar: setPrevia,
+      manterDadosNaFalha: dialogo,
+    });
+    controle.atualizar();
+    const parar = dialogo ? iniciarAtualizacaoPeriodica(controle.atualizar, ambienteDoNavegador(), INTERVALO_DA_PREVIA_MS) : undefined;
     return () => {
-      vigente = false;
+      parar?.();
+      controle.invalidar();
     };
-  }, [operacaoId, ativo, atualizadoEm]);
+  }, [operacaoId, ativo, dialogo, gatilho]);
   return previa;
 }
 
@@ -255,7 +267,7 @@ function ResumoRecursos({ itens }: { itens: Array<{ rotulo: string; valor: strin
 
 function FormIniciar({ op, fechar }: { op: Operacao; fechar: () => void }) {
   const { executar } = useAcoes();
-  const previa = usePrevia(op.id, true);
+  const previa = usePrevia(op.id, true, true);
   const [erro, setErro] = useState<string | null>(null);
   const responsavel = useResponsavel();
   const p = previa.dados;
@@ -278,6 +290,11 @@ function FormIniciar({ op, fechar }: { op: Operacao; fechar: () => void }) {
       {erro && (
         <div role="alert">
           <Erro>{erro}</Erro>
+        </div>
+      )}
+      {previa.mudou && (
+        <div role="status">
+          <Nota tom="atencao">Os recursos disponíveis mudaram. Confira a alocação antes de confirmar.</Nota>
         </div>
       )}
       {previa.status === "carregando" ? (
@@ -308,10 +325,13 @@ function FormIniciar({ op, fechar }: { op: Operacao; fechar: () => void }) {
           </p>
         </Nota>
       )}
+      {previa.atualizacaoFalhou && (
+        <p className="text-xs text-t2">Não foi possível atualizar os recursos agora. Exibindo a última consulta.</p>
+      )}
       <Rodape
         responsavel={responsavel}
         desabilitado={previa.status === "carregando"}
-        confirmar={p?.completa ? (retomada ? "Retomar operação" : "Iniciar operação") : "Aguardar recursos"}
+        confirmar={rotuloDoBotaoIniciar(previa, retomada)}
       />
     </form>
   );
@@ -673,7 +693,7 @@ export function AcoesOperacao({ op, t }: { op: Operacao; t: T }) {
   const { principal, principalPermitida: acaoPermitida, podeInterromper, podeCancelar } = acoesDisponiveis(op, pode);
   const acao = principal ?? undefined;
   const podeOcorrencia = pode("registrar_ocorrencia") && op.estado !== "FINALIZADO";
-  const previa = usePrevia(op.id, acao === "start" && acaoPermitida);
+  const previa = usePrevia(op.id, acao === "start" && acaoPermitida && aberto !== "start"); // pausa com o diálogo aberto: ele tem a sua consulta
   const a = previa.dados;
   if (!acao && !podeInterromper && !podeCancelar && !podeOcorrencia) return null;
 
