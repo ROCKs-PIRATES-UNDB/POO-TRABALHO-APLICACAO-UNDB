@@ -17,16 +17,20 @@ import {
   comNomeDoCadastro,
   nomeAposMudarDocumento,
   nomeConformeCadastro,
+  chaveDoDocumento,
   type NomeDoCadastro,
   type ResultadoDaBusca,
 } from "@/lib/motorista-por-documento";
 import { etapaLonga, rotuloCaracteristica } from "@/lib/terminal";
 import { motoristaIdDaPlaca } from "@/lib/transportadoras-do-motorista";
 import { montarHref } from "@/lib/terminal-contexto";
+import { avisoDoDocumento, formatarDocumento } from "@/lib/documento";
 import {
   LIMITES_TEXTO,
   ORDEM_CAMPOS,
+  dicaDaPlaca,
   normalizarPlaca,
+  normalizarPlacaEstrita,
   validarNovaOperacao,
   type CampoNovaOperacao,
 } from "@/lib/validacao";
@@ -145,7 +149,7 @@ export function FormChegada() {
   });
 
   /**
-   * Ao sair do campo, a placa volta na forma canônica do servidor (maiúsculas, sem separadores).
+   * Ao sair do campo, a placa volta na forma canônica do servidor (maiúsculas, sem separadores; símbolos inválidos ficam para a validação recusar).
    * Com caminhão já conhecido, completa o que ainda estiver vazio.
    */
   const aoSairDaPlaca = () => {
@@ -153,7 +157,7 @@ export function FormChegada() {
     if (!d.placa.trim()) return;
     setD((a) => ({
       ...a,
-      placa: normalizarPlaca(a.placa),
+      placa: normalizarPlacaEstrita(a.placa),
       ...(conhecido && {
         nome_motorista: a.nome_motorista || conhecido.motorista.nome,
         documento_motorista: a.documento_motorista || conhecido.motorista.documento,
@@ -168,7 +172,7 @@ export function FormChegada() {
 
   /** Documento alterado: o resultado anterior não vale mais e o nome escrito por ele sai. */
   const aoMudarDocumento = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const valor = e.target.value;
+    const valor = formatarDocumento(e.target.value);
     busca.current?.invalidar();
     setMotoristaId(null);
     setD((a) => ({
@@ -222,7 +226,7 @@ export function FormChegada() {
     try {
       const nova: NovaOperacao = {
         nome_motorista: d.nome_motorista,
-        documento_motorista: d.documento_motorista,
+        documento_motorista: chaveDoDocumento(d.documento_motorista),
         placa: d.placa,
         transportadora: d.transportadora,
         descricao_carga: d.descricao_carga,
@@ -268,6 +272,7 @@ export function FormChegada() {
           autoComplete="off"
           spellCheck={false}
           className="font-mono uppercase"
+          dica={dicaDaPlaca(d.placa)}
           {...campoTexto("placa")}
           onBlur={aoSairDaPlaca}
         />
@@ -297,6 +302,7 @@ export function FormChegada() {
           rotulo="Documento do motorista"
           placeholder="CPF ou CNH"
           autoComplete="off"
+          dica={avisoDoDocumento(d.documento_motorista)}
           {...campoTexto("documento_motorista")}
           onChange={aoMudarDocumento}
           onBlur={aoSairDoDocumento}

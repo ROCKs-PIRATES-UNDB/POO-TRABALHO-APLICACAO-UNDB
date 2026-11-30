@@ -4,7 +4,7 @@
  *
  * Reflete o contrato da API v1 (`ChegadaEntrada`): motorista, documento, placa, transportadora e
  * descrição da carga são obrigatórios; ao menos uma característica; tipo carga ou descarga. A
- * placa canônica tem de 5 a 8 letras/dígitos (B-13): o servidor remove espaço, ponto, sublinhado
+ * placa canônica tem de 5 a 8 letras/dígitos, com ao menos uma letra e um dígito (B-13): o servidor remove espaço, ponto, sublinhado
  * e hífen e devolve a forma normalizada, que é a que as telas exibem.
  *
  * Limites de tamanho dos textos são só proteção de layout.
@@ -12,14 +12,18 @@
 import type { NovaOperacao } from "@/store/acoes";
 
 export const LIMITES_TEXTO = {
-  placa: 12,
+  placa: 10,
   nome_motorista: 80,
   documento_motorista: 30,
   transportadora: 80,
   descricao_carga: 120,
 } as const;
 
-/** Forma canônica da placa (B-13): maiúsculas, só letras e dígitos. "abc-1d23" → "ABC1D23". */
+/**
+ * Forma TOLERANTE da placa: maiúsculas, só letras e dígitos. "abc-1d23" → "ABC1D23". Serve à busca
+ * (Fila, histórico, caminhão conhecido), onde ser permissivo é o desejado. NÃO valida cadastro:
+ * para isso use `normalizarPlacaEstrita`.
+ */
 export const normalizarPlaca = (bruta: string): string => bruta.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /**
@@ -34,7 +38,21 @@ export function placaCombinaComBusca(placa: string, termo: string): boolean {
     : placa.toUpperCase().includes(termo.trim().toUpperCase());
 }
 
-const PLACA_VALIDA = /^[A-Z0-9]{5,8}$/;
+/**
+ * Forma canônica do SERVIDOR (B-13): maiúsculas e sem espaço, ponto, sublinhado nem hífen. Qualquer
+ * outro símbolo permanece, para a validação recusá-lo em vez de ele sumir sem aviso.
+ */
+export const normalizarPlacaEstrita = (bruta: string): string => bruta.toUpperCase().replace(/[\s._-]/g, "");
+
+/** Mesma regra do servidor: de 5 a 8 letras/dígitos, com ao menos uma letra e um dígito. */
+const PLACA_VALIDA = /^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{5,8}$/;
+
+export const MENSAGEM_PLACA =
+  "Placa inválida: use de 5 a 8 letras ou números, com ao menos uma letra e um número (espaço, hífen e ponto são ignorados).";
+
+/** Dica/contador do campo: caracteres da placa canônica e a regra. */
+export const dicaDaPlaca = (bruta: string): string =>
+  `${normalizarPlacaEstrita(bruta).length}/8 caracteres: de 5 a 8 letras ou números, com letra e número. Espaço, hífen e ponto são ignorados.`;
 
 export type CampoNovaOperacao =
   | "nome_motorista"
@@ -73,8 +91,8 @@ export function validarNovaOperacao(d: Omit<NovaOperacao, "tipo"> & { tipo: Nova
   for (const campo of ["placa", "nome_motorista", "documento_motorista", "transportadora", "descricao_carga"] as const) {
     const valor = d[campo].trim();
     if (!valor) erros[campo] = obrigatorio[campo];
-    else if (campo === "placa" && !PLACA_VALIDA.test(normalizarPlaca(valor))) {
-      erros.placa = "A placa deve ter de 5 a 8 letras ou números.";
+    else if (campo === "placa" && !PLACA_VALIDA.test(normalizarPlacaEstrita(valor))) {
+      erros.placa = MENSAGEM_PLACA;
     }
     else if (valor.length > LIMITES_TEXTO[campo]) {
       erros[campo] = `Use no máximo ${LIMITES_TEXTO[campo]} caracteres.`;
