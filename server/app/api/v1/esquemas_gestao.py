@@ -18,8 +18,13 @@ from app.api.v1.esquemas_operacao import (
     VagaResposta,
     ocorrencia_resposta,
 )
-from app.application.casos_de_uso import Painel, Relatorio
-from app.application.repositorios import OcorrenciaComOperacao, PaginaDeOcorrencias
+from app.application.casos_de_uso import FinalizadasNoPeriodo, Painel, Relatorio
+from app.application.repositorios import (
+    OcorrenciaComOperacao,
+    OperacaoAnterior,
+    PaginaDeOcorrencias,
+    PaginaDeOperacoesAnteriores,
+)
 from app.domain.fila import ItemFila
 from app.domain.operacao import Operacao
 from app.domain.recursos import Area, Recursos
@@ -80,6 +85,37 @@ class OperacaoResumo(BaseModel):
     chegada_em: datetime
     ocorrencias_abertas: int
     acoes_permitidas: list[AcaoOperacao]
+
+
+class OperacaoAnteriorResposta(BaseModel):
+    """Uma operação já liberada da placa. ``estado`` é sempre ``FINALIZADO``; o resultado é
+    ``cancelada`` (concluída quando falso)."""
+
+    id: UUID
+    placa: str
+    transportadora: str
+    tipo: TipoOperacao
+    estado: EstadoCaminhao = Field(description="Sempre FINALIZADO nesta consulta.")
+    chegada_em: datetime
+    iniciada_em: datetime | None = Field(
+        description="Primeiro início; nulo se a operação nunca iniciou (cancelada antes)."
+    )
+    liberada_em: datetime | None = Field(description="Instante da liberação (fim da operação).")
+    cancelada: bool
+    motivo_cancelamento: str | None
+    espera_minutos: float | None = Field(
+        description="Da chegada ao PRIMEIRO início; nulo se nunca iniciou. Não inclui esperas "
+        "posteriores a interrupções."
+    )
+
+
+class OperacoesAnterioresResposta(BaseModel):
+    """``itens`` é a página (mais recentes primeiro); ``total`` vale para toda a placa."""
+
+    itens: list[OperacaoAnteriorResposta]
+    total: int
+    limite: int
+    deslocamento: int
 
 
 class OperacaoDaOcorrencia(BaseModel):
@@ -175,16 +211,172 @@ class PainelResposta(BaseModel):
     ocorrencias_abertas_por_tipo: dict[str, int]
 
 
+class EsperaOperacaoResposta(BaseModel):
+    """Uma operação do ranking de espera (não um caminhão: a placa pode se repetir)."""
+
+    operacao_id: UUID
+    placa: str
+    transportadora: str
+    chegada_em: datetime
+    espera_minutos: float = Field(description="Da chegada ao PRIMEIRO início da operação.")
+
+
+class UsoEquipamentoResposta(BaseModel):
+    equipamento_id: UUID
+    nome: str
+    tempo_de_uso_minutos: float = Field(
+        description="Tempo de alocação que se sobrepõe ao período (a aberta conta até agora)."
+    )
+    operacoes_atendidas: int = Field(description="Operações distintas (interrupção/retomada = 1).")
+
+
+class CargaPorCaracteristicaResposta(BaseModel):
+    caracteristica: CaracteristicaCarga
+    operacoes: int = Field(description="Operações do período cuja carga tem esta característica.")
+
+
+class ProdutividadePorTipoResposta(BaseModel):
+    tipo: TipoOperacao
+    operacoes: int = Field(
+        description=(
+            "Operações consideradas no cálculo deste tipo: liberadas no período, não canceladas, "
+            "iniciadas e com tempo operado maior que zero."
+        )
+    )
+    tempo_operado_minutos: float = Field(
+        description=(
+            "Soma, em minutos, do tempo efetivamente operado dessas MESMAS operações (as paradas "
+            "por interrupção não contam). Sem arredondamento: quem exibe formata."
+        )
+    )
+    operacoes_por_hora: float | None = Field(
+        description=(
+            "`operacoes` ÷ horas operadas (op/h), sem arredondamento. Nulo quando não há "
+            "operação elegível do tipo. Não é operações por hora de relógio nem capacidade do "
+            "terminal."
+        )
+    )
+
+
+class CaminhaoQueMaisEsperouResposta(BaseModel):
+    """Uma linha do ranking por caminhão: UMA placa, com as esperas das operações somadas."""
+
+    placa: str = Field(description="Placa na forma canônica.")
+    espera_total_minutos: float = Field(
+        description="Soma das esperas (chegada até o primeiro início) das operações do período."
+    )
+    operacoes: int = Field(description="Operações da placa consideradas na soma.")
+    maior_espera_minutos: float = Field(description="Maior espera individual entre elas.")
+
+
+class ChegadasPorHoraResposta(BaseModel):
+    hora: int = Field(ge=0, le=23, description="Hora do dia (0-23) no fuso do terminal.")
+    chegadas: int = Field(description="Chegadas nessa hora, somadas em todos os dias do período.")
+
+
+class FinalizadasNoPeriodoResposta(BaseModel):
+    """Só a contagem de operações liberadas no período, sem os demais indicadores do relatório."""
+
+    de: datetime
+    ate: datetime
+    finalizadas: int = Field(
+        description=(
+            "Operações liberadas (concluídas ou canceladas) com a liberação em [de, ate). É o "
+            "mesmo valor de `finalizadas` em `GET /reports/summary` para o mesmo período."
+        )
+    )
+
+
 class RelatorioResposta(BaseModel):
     de: datetime
     ate: datetime
     finalizadas: int
     concluidas: int
     canceladas: int
+    caminhoes_atendidos: int = Field(
+        description=(
+            "Placas distintas com ao menos uma operação concluída normalmente (não cancelada) "
+            "liberada no período. Não é o total de operações (`finalizadas`): a mesma placa conta "
+            "uma vez e canceladas, inclusive após o início, não entram."
+        )
+    )
     tempo_medio_operado_minutos: float | None
     espera_media_ate_inicio_minutos: float | None
-    ocorrencias_por_tipo: dict[str, int]
+    ocorrencias_por_tipo: dict[str, int] = Field(
+        description=(
+            "Ocorrências criadas no período (`criada_em` em [de, ate)), por tipo, de qualquer "
+            "operação (ativa, finalizada ou cancelada) e em qualquer estado da ocorrência. Não "
+            "depende da liberação da operação. Só os tipos com ocorrência aparecem."
+        )
+    )
     interrupcoes: int
+    maiores_esperas: list[EsperaOperacaoResposta] = Field(
+        description=(
+            "As 10 operações liberadas no período com maior espera até o primeiro início "
+            "(mesma regra de inclusão das médias); maior espera primeiro, empate pela chegada "
+            "mais antiga. Não inclui esperas posteriores a uma interrupção."
+        )
+    )
+    uso_de_equipamentos: list[UsoEquipamentoResposta] = Field(
+        description=(
+            "Todos os equipamentos, do maior para o menor tempo de uso no período. Critério "
+            "próprio: sobreposição das alocações com [de, ate), independente da liberação."
+        )
+    )
+    cargas_por_caracteristica: list[CargaPorCaracteristicaResposta] = Field(
+        description=(
+            "Operações liberadas no período (as mesmas de `finalizadas`) por característica da "
+            "carga. As características se combinam, então uma operação pode contar em mais de "
+            "uma e a soma pode passar de `finalizadas`, que é o total de operações. As cinco "
+            "aparecem sempre, mesmo com zero; mais operações primeiro, empate pela ordem do enum."
+        )
+    )
+    chegadas_por_hora: list[ChegadasPorHoraResposta] = Field(
+        description=(
+            "Demanda de chegada: chegadas (`chegada_em` em [de, ate)) por hora do dia, de qualquer "
+            "operação e estado, somadas entre os dias do período. Sempre as 24 horas (0 a 23, em "
+            "ordem), com zero onde não houve chegada. Início, término e liberação não entram."
+        )
+    )
+    horas_de_pico: list[int] = Field(
+        description=(
+            "Horas (0-23) com o maior número de chegadas; todas as empatadas. Vazio se não "
+            "houve chegada no período."
+        )
+    )
+    fuso_horario: str = Field(
+        description="Fuso IANA em que `chegadas_por_hora` foi agrupado (o do terminal)."
+    )
+    caminhoes_que_mais_esperaram: list[CaminhaoQueMaisEsperouResposta] = Field(
+        description=(
+            "Ranking por placa (as 10 de maior espera total). Considera as operações que "
+            "chegaram no período (`chegada_em` em [de, ate)), em qualquer estado; a espera de cada "
+            "uma vai da chegada ao primeiro início (cancelada antes de iniciar: até o "
+            "cancelamento; ainda sem iniciar: até agora). Empate no total: pela placa. Distinto "
+            "de `maiores_esperas`, que é por operação."
+        )
+    )
+    operacoes_sem_espera_medida: int = Field(
+        description=(
+            "Operações que chegaram no período mas ficaram fora do ranking por não ser possível "
+            "medir a espera (ex.: cancelamento sem evento no histórico; dado incoerente)."
+        )
+    )
+    operacoes_sem_placa_valida: int = Field(
+        description=(
+            "Operações que chegaram no período, com espera mensurável, mas fora do ranking por "
+            "placa ausente ou inválida (não podem ser atribuídas a um caminhão). Não se soma a "
+            "`operacoes_sem_espera_medida`: as duas contagens são exclusivas."
+        )
+    )
+    produtividade_por_tipo: list[ProdutividadePorTipoResposta] = Field(
+        description=(
+            "Produtividade de carga e de descarga (sempre os dois itens, nesta ordem). Usa as "
+            "operações liberadas em [de, ate) que não foram canceladas (mesmo após iniciar), "
+            "iniciaram e têm tempo operado maior que zero; `operacoes` e `tempo_operado_minutos` "
+            "vêm da mesma população. Independente de `tempo_medio_operado_minutos`."
+        )
+    )
 
 
 # --- domínio -> saída -------------------------------------------------------------------------
@@ -274,6 +466,41 @@ def painel_resposta(p: Painel) -> PainelResposta:
 
 def relatorio_resposta(r: Relatorio) -> RelatorioResposta:
     return RelatorioResposta.model_validate(r, from_attributes=True)
+
+
+def finalizadas_no_periodo_resposta(r: FinalizadasNoPeriodo) -> FinalizadasNoPeriodoResposta:
+    return FinalizadasNoPeriodoResposta.model_validate(r, from_attributes=True)
+
+
+def operacoes_anteriores_resposta(
+    pagina: PaginaDeOperacoesAnteriores, *, limite: int, deslocamento: int
+) -> OperacoesAnterioresResposta:
+    def espera(o: OperacaoAnterior) -> float | None:
+        if o.iniciada_em is None:
+            return None
+        return round((o.iniciada_em - o.chegada_em).total_seconds() / 60, 1)
+
+    return OperacoesAnterioresResposta(
+        itens=[
+            OperacaoAnteriorResposta(
+                id=o.operacao_id,
+                placa=o.placa,
+                transportadora=o.transportadora,
+                tipo=o.tipo,
+                estado=EstadoCaminhao.FINALIZADO,
+                chegada_em=o.chegada_em,
+                iniciada_em=o.iniciada_em,
+                liberada_em=o.liberada_em,
+                cancelada=o.cancelada,
+                motivo_cancelamento=o.motivo_cancelamento,
+                espera_minutos=espera(o),
+            )
+            for o in pagina.itens
+        ],
+        total=pagina.total,
+        limite=limite,
+        deslocamento=deslocamento,
+    )
 
 
 def ocorrencias_resposta(

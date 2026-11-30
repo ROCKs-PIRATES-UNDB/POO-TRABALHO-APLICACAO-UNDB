@@ -14,7 +14,6 @@ import type {
   OperacaoResposta,
   PainelResposta,
   RecursosResposta,
-  RelatorioResposta,
   VagaResposta,
   VagaStatus,
 } from "./contrato";
@@ -98,17 +97,38 @@ const adaptarOcorrencia = (o: OcorrenciaResposta): Ocorrencia => ({
   recurso_id: o.recurso_id,
 });
 
-/** `tempos_minutos`: espera até iniciar (ou agora) e tempo em operação até finalizar (ou agora). */
+/**
+ * Instante do cancelamento de uma operação cancelada após o início: o último evento do histórico
+ * que levou a operação a AGUARDANDO_LIBERACAO. Não usa a liberação (FINALIZADO), que pode ocorrer bem depois.
+ */
+function instanteDoCancelamento(historico: OperacaoResposta["historico"] | undefined): Date | null {
+  const evento = [...(historico ?? [])].reverse().find((e) => e.estado_novo === "AGUARDANDO_LIBERACAO");
+  return evento ? new Date(evento.ocorrido_em) : null;
+}
+
+/**
+ * `tempos_minutos`: espera até iniciar (ou agora) e tempo em operação até finalizar (ou agora).
+ * Operação histórica cancelada após o início (cancelada, FINALIZADO, sem `finalizada_em`) termina no instante
+ * do cancelamento; sem esse instante, o tempo operado fica 0 (oculto na UI) em vez de crescer com o relógio.
+ */
 export function temposMinutos(
-  op: Pick<OperacaoResposta, "chegada_em" | "iniciada_em" | "finalizada_em">,
+  op: Pick<OperacaoResposta, "chegada_em" | "iniciada_em" | "finalizada_em"> &
+    Partial<Pick<OperacaoResposta, "cancelada" | "estado" | "historico">>,
   agora: Date,
 ): Operacao["tempos_minutos"] {
   const fimEspera = op.iniciada_em ? new Date(op.iniciada_em) : agora;
-  const fimOperacao = op.finalizada_em ? new Date(op.finalizada_em) : agora;
-  return {
-    espera: arredondar(minutosEntre(op.chegada_em, fimEspera)),
-    operacao: op.iniciada_em ? arredondar(minutosEntre(op.iniciada_em, fimOperacao)) : 0,
-  };
+  const canceladaEncerrada = op.cancelada === true && op.estado === "FINALIZADO" && !op.finalizada_em;
+  let operacao = 0;
+  if (op.iniciada_em) {
+    if (canceladaEncerrada) {
+      const fim = instanteDoCancelamento(op.historico);
+      operacao = fim ? Math.max(0, arredondar(minutosEntre(op.iniciada_em, fim))) : 0;
+    } else {
+      const fimOperacao = op.finalizada_em ? new Date(op.finalizada_em) : agora;
+      operacao = arredondar(minutosEntre(op.iniciada_em, fimOperacao));
+    }
+  }
+  return { espera: arredondar(minutosEntre(op.chegada_em, fimEspera)), operacao };
 }
 
 export function adaptarOperacao(r: RespostaDeOperacao, recursos: RecursosProposta, agora: Date): OperacaoProposta {
@@ -264,10 +284,6 @@ export function adaptarPainel(p: PainelResposta, finalizadosHoje: number): Dashb
   };
 }
 
-export const adaptarTempos = (r: RelatorioResposta): RelatorioTempos => ({
-  media_espera_minutos: r.espera_media_ate_inicio_minutos,
-  media_operacao_minutos: r.tempo_medio_operado_minutos,
-  media_por_etapa_minutos: {},
-});
+export const adaptarTempos = (): RelatorioTempos => ({ media_por_etapa_minutos: {} });
 
 export type { AreaResposta };

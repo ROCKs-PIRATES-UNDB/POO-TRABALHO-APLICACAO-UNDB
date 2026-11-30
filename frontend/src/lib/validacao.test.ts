@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizarPlaca, primeiroErro, validarNovaOperacao } from "./validacao";
+import { normalizarPlaca, placaCombinaComBusca, primeiroErro, validarNovaOperacao } from "./validacao";
 
 const valida = {
   placa: "ABC-1D23",
@@ -33,4 +33,28 @@ test("campos obrigatórios e características", () => {
   const e = validarNovaOperacao({ ...valida, nome_motorista: " ", tipo: "", caracteristicas: [] });
   assert.ok(e.nome_motorista && e.tipo && e.caracteristicas);
   assert.equal(primeiroErro(e), e.nome_motorista);
+});
+
+test("placaCombinaComBusca ignora caixa e hífen: as quatro grafias encontram a mesma placa", () => {
+  for (const q of ["VIA1A01", "via1a01", "via-1a01", "VIA-1A01"]) {
+    assert.equal(placaCombinaComBusca("VIA1A01", q), true, q);
+  }
+});
+
+test("placaCombinaComBusca mantém a busca por trecho e não gera falsos positivos", () => {
+  assert.equal(placaCombinaComBusca("VIA1A01", "via-1"), true);
+  assert.equal(placaCombinaComBusca("VIA1A01", "1a01"), true);
+  assert.equal(placaCombinaComBusca("VIA1A01", "UI1A001"), false); // placa inexistente
+  assert.equal(placaCombinaComBusca("VIA1A01", "via-2"), false); // trecho que não pertence à placa
+  assert.equal(placaCombinaComBusca("UI1A001", "via-1a01"), false); // outra placa não casa
+});
+
+test("placaCombinaComBusca: termo que não é placa (transportadora) não casa por engano", () => {
+  assert.equal(placaCombinaComBusca("VIA1A01", "Transp Docker"), false);
+  assert.equal(placaCombinaComBusca("VIA1A01", "zzz"), false);
+});
+
+test("placaCombinaComBusca: termo só com símbolos não vira filtro vazio que casa tudo", () => {
+  assert.equal(placaCombinaComBusca("VIA1A01", "-"), false);
+  assert.equal(placaCombinaComBusca("VIA-1A01", "-"), true); // literal, como antes
 });

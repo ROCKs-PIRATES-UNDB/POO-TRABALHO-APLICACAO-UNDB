@@ -137,15 +137,24 @@ A tabela `historico_evento` só recebe inserções. O estado atual fica em `oper
 
 ## 🖥️ Telas
 
-1. Painel do terminal (caminhões no terminal, em operação, aguardando, em inspeção, finalizados hoje)
-2. Pátio (vagas livres, ocupadas ou em manutenção)
-3. Docas (carga, descarga ou livre)
-4. Equipamentos (ocupado, disponível ou em manutenção)
-5. Fila de atendimento
-6. Registro de chegada
-7. Histórico do caminhão (linha do tempo)
-8. Ocorrências
-9. Relatórios
+Telas operacionais do menu (acesso com login):
+
+1. **Painel** (`/dashboard`): caminhões no terminal, em operação, aguardando, em inspeção, finalizados hoje
+2. **Fila** (`/fila`): fila de atendimento
+3. **Pátio e docas** (`/patio`): vagas (livres, ocupadas ou em manutenção), docas (carga, descarga ou livre) e equipamentos (ocupado, disponível ou em manutenção)
+4. **Ocorrências** (`/ocorrencias`)
+5. **Relatórios** (`/relatorios`)
+6. **Funcionários** (`/funcionarios`): só para quem administra acessos
+
+Além delas, existe a tela de **Login** (`/login`), fora do menu.
+
+Funções que não têm tela própria:
+
+- **Registro de chegada:** ação "Registrar chegada" na barra superior.
+- **Equipamentos e docas:** dentro de Pátio e docas.
+- **Consulta e histórico do caminhão:** dentro da Fila, pela busca por placa e pela seção "Operações anteriores".
+
+O planejamento inicial previa telas separadas para Docas, Equipamentos, Registro de chegada e Histórico do caminhão; no escopo atual elas não existem como páginas independentes. Detalhes em [`frontend/README.md`](frontend/README.md).
 
 ---
 
@@ -169,7 +178,7 @@ A tabela `historico_evento` só recebe inserções. O estado atual fica em `oper
 2. **Domínio em Python:** classes, máquina de estados e fila priorizada, com testes
 3. **Persistência:** schema SQL, repositórios e histórico
 4. **API:** endpoints e integração com os serviços
-5. **Front-end:** painel, pátio, docas, equipamentos, fila e histórico
+5. **Front-end:** painel, pátio, docas, equipamentos, fila e histórico *(planejamento original; as telas implementadas estão em "Telas")*
 6. **Ocorrências e relatórios**
 7. **Testes finais e documentação**
 

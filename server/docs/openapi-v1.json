@@ -87,6 +87,39 @@
         "title": "AreaResposta",
         "type": "object"
       },
+      "CaminhaoQueMaisEsperouResposta": {
+        "description": "Uma linha do ranking por caminhão: UMA placa, com as esperas das operações somadas.",
+        "properties": {
+          "espera_total_minutos": {
+            "description": "Soma das esperas (chegada até o primeiro início) das operações do período.",
+            "title": "Espera Total Minutos",
+            "type": "number"
+          },
+          "maior_espera_minutos": {
+            "description": "Maior espera individual entre elas.",
+            "title": "Maior Espera Minutos",
+            "type": "number"
+          },
+          "operacoes": {
+            "description": "Operações da placa consideradas na soma.",
+            "title": "Operacoes",
+            "type": "integer"
+          },
+          "placa": {
+            "description": "Placa na forma canônica.",
+            "title": "Placa",
+            "type": "string"
+          }
+        },
+        "required": [
+          "placa",
+          "espera_total_minutos",
+          "operacoes",
+          "maior_espera_minutos"
+        ],
+        "title": "CaminhaoQueMaisEsperouResposta",
+        "type": "object"
+      },
       "CaminhaoResposta": {
         "properties": {
           "id": {
@@ -136,6 +169,24 @@
         ],
         "title": "CaracteristicaCarga",
         "type": "string"
+      },
+      "CargaPorCaracteristicaResposta": {
+        "properties": {
+          "caracteristica": {
+            "$ref": "#/components/schemas/CaracteristicaCarga"
+          },
+          "operacoes": {
+            "description": "Operações do período cuja carga tem esta característica.",
+            "title": "Operacoes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "caracteristica",
+          "operacoes"
+        ],
+        "title": "CargaPorCaracteristicaResposta",
+        "type": "object"
       },
       "CargaResposta": {
         "properties": {
@@ -402,6 +453,28 @@
         "title": "ChegadaResposta",
         "type": "object"
       },
+      "ChegadasPorHoraResposta": {
+        "properties": {
+          "chegadas": {
+            "description": "Chegadas nessa hora, somadas em todos os dias do período.",
+            "title": "Chegadas",
+            "type": "integer"
+          },
+          "hora": {
+            "description": "Hora do dia (0-23) no fuso do terminal.",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hora",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hora",
+          "chegadas"
+        ],
+        "title": "ChegadasPorHoraResposta",
+        "type": "object"
+      },
       "DocaResposta": {
         "properties": {
           "area_id": {
@@ -591,6 +664,43 @@
         "title": "EquipamentoStatus",
         "type": "object"
       },
+      "EsperaOperacaoResposta": {
+        "description": "Uma operação do ranking de espera (não um caminhão: a placa pode se repetir).",
+        "properties": {
+          "chegada_em": {
+            "format": "date-time",
+            "title": "Chegada Em",
+            "type": "string"
+          },
+          "espera_minutos": {
+            "description": "Da chegada ao PRIMEIRO início da operação.",
+            "title": "Espera Minutos",
+            "type": "number"
+          },
+          "operacao_id": {
+            "format": "uuid",
+            "title": "Operacao Id",
+            "type": "string"
+          },
+          "placa": {
+            "title": "Placa",
+            "type": "string"
+          },
+          "transportadora": {
+            "title": "Transportadora",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operacao_id",
+          "placa",
+          "transportadora",
+          "chegada_em",
+          "espera_minutos"
+        ],
+        "title": "EsperaOperacaoResposta",
+        "type": "object"
+      },
       "EstadoCaminhao": {
         "description": "Etapas do fluxo do caminhão (RF05).",
         "enum": [
@@ -705,6 +815,33 @@
           "pontos"
         ],
         "title": "FatorResposta",
+        "type": "object"
+      },
+      "FinalizadasNoPeriodoResposta": {
+        "description": "Só a contagem de operações liberadas no período, sem os demais indicadores do relatório.",
+        "properties": {
+          "ate": {
+            "format": "date-time",
+            "title": "Ate",
+            "type": "string"
+          },
+          "de": {
+            "format": "date-time",
+            "title": "De",
+            "type": "string"
+          },
+          "finalizadas": {
+            "description": "Operações liberadas (concluídas ou canceladas) com a liberação em [de, ate). É o mesmo valor de `finalizadas` em `GET /reports/summary` para o mesmo período.",
+            "title": "Finalizadas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "de",
+          "ate",
+          "finalizadas"
+        ],
+        "title": "FinalizadasNoPeriodoResposta",
         "type": "object"
       },
       "FuncaoFuncionario": {
@@ -1531,6 +1668,104 @@
         "title": "OcorrenciasResposta",
         "type": "object"
       },
+      "OperacaoAnteriorResposta": {
+        "description": "Uma operação já liberada da placa. ``estado`` é sempre ``FINALIZADO``; o resultado é\n``cancelada`` (concluída quando falso).",
+        "properties": {
+          "cancelada": {
+            "title": "Cancelada",
+            "type": "boolean"
+          },
+          "chegada_em": {
+            "format": "date-time",
+            "title": "Chegada Em",
+            "type": "string"
+          },
+          "espera_minutos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Da chegada ao PRIMEIRO início; nulo se nunca iniciou. Não inclui esperas posteriores a interrupções.",
+            "title": "Espera Minutos"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaminhao",
+            "description": "Sempre FINALIZADO nesta consulta."
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "iniciada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Primeiro início; nulo se a operação nunca iniciou (cancelada antes).",
+            "title": "Iniciada Em"
+          },
+          "liberada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instante da liberação (fim da operação).",
+            "title": "Liberada Em"
+          },
+          "motivo_cancelamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Cancelamento"
+          },
+          "placa": {
+            "title": "Placa",
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          },
+          "transportadora": {
+            "title": "Transportadora",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "placa",
+          "transportadora",
+          "tipo",
+          "estado",
+          "chegada_em",
+          "iniciada_em",
+          "liberada_em",
+          "cancelada",
+          "motivo_cancelamento",
+          "espera_minutos"
+        ],
+        "title": "OperacaoAnteriorResposta",
+        "type": "object"
+      },
       "OperacaoDaOcorrencia": {
         "description": "A operação a que a ocorrência pertence (``estado`` pode ser ``FINALIZADO``).",
         "properties": {
@@ -1808,6 +2043,38 @@
         "title": "OperacaoResumo",
         "type": "object"
       },
+      "OperacoesAnterioresResposta": {
+        "description": "``itens`` é a página (mais recentes primeiro); ``total`` vale para toda a placa.",
+        "properties": {
+          "deslocamento": {
+            "title": "Deslocamento",
+            "type": "integer"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/OperacaoAnteriorResposta"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "limite": {
+            "title": "Limite",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "limite",
+          "deslocamento"
+        ],
+        "title": "OperacoesAnterioresResposta",
+        "type": "object"
+      },
       "PainelResposta": {
         "properties": {
           "areas_interditadas": {
@@ -1929,6 +2196,43 @@
         "title": "PrevisaoResposta",
         "type": "object"
       },
+      "ProdutividadePorTipoResposta": {
+        "properties": {
+          "operacoes": {
+            "description": "Operações consideradas no cálculo deste tipo: liberadas no período, não canceladas, iniciadas e com tempo operado maior que zero.",
+            "title": "Operacoes",
+            "type": "integer"
+          },
+          "operacoes_por_hora": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`operacoes` ÷ horas operadas (op/h), sem arredondamento. Nulo quando não há operação elegível do tipo. Não é operações por hora de relógio nem capacidade do terminal.",
+            "title": "Operacoes Por Hora"
+          },
+          "tempo_operado_minutos": {
+            "description": "Soma, em minutos, do tempo efetivamente operado dessas MESMAS operações (as paradas por interrupção não contam). Sem arredondamento: quem exibe formata.",
+            "title": "Tempo Operado Minutos",
+            "type": "number"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOperacao"
+          }
+        },
+        "required": [
+          "tipo",
+          "operacoes",
+          "tempo_operado_minutos",
+          "operacoes_por_hora"
+        ],
+        "title": "ProdutividadePorTipoResposta",
+        "type": "object"
+      },
       "RecursosResposta": {
         "properties": {
           "areas": {
@@ -1994,9 +2298,38 @@
             "title": "Ate",
             "type": "string"
           },
+          "caminhoes_atendidos": {
+            "description": "Placas distintas com ao menos uma operação concluída normalmente (não cancelada) liberada no período. Não é o total de operações (`finalizadas`): a mesma placa conta uma vez e canceladas, inclusive após o início, não entram.",
+            "title": "Caminhoes Atendidos",
+            "type": "integer"
+          },
+          "caminhoes_que_mais_esperaram": {
+            "description": "Ranking por placa (as 10 de maior espera total). Considera as operações que chegaram no período (`chegada_em` em [de, ate)), em qualquer estado; a espera de cada uma vai da chegada ao primeiro início (cancelada antes de iniciar: até o cancelamento; ainda sem iniciar: até agora). Empate no total: pela placa. Distinto de `maiores_esperas`, que é por operação.",
+            "items": {
+              "$ref": "#/components/schemas/CaminhaoQueMaisEsperouResposta"
+            },
+            "title": "Caminhoes Que Mais Esperaram",
+            "type": "array"
+          },
           "canceladas": {
             "title": "Canceladas",
             "type": "integer"
+          },
+          "cargas_por_caracteristica": {
+            "description": "Operações liberadas no período (as mesmas de `finalizadas`) por característica da carga. As características se combinam, então uma operação pode contar em mais de uma e a soma pode passar de `finalizadas`, que é o total de operações. As cinco aparecem sempre, mesmo com zero; mais operações primeiro, empate pela ordem do enum.",
+            "items": {
+              "$ref": "#/components/schemas/CargaPorCaracteristicaResposta"
+            },
+            "title": "Cargas Por Caracteristica",
+            "type": "array"
+          },
+          "chegadas_por_hora": {
+            "description": "Demanda de chegada: chegadas (`chegada_em` em [de, ate)) por hora do dia, de qualquer operação e estado, somadas entre os dias do período. Sempre as 24 horas (0 a 23, em ordem), com zero onde não houve chegada. Início, término e liberação não entram.",
+            "items": {
+              "$ref": "#/components/schemas/ChegadasPorHoraResposta"
+            },
+            "title": "Chegadas Por Hora",
+            "type": "array"
           },
           "concluidas": {
             "title": "Concluidas",
@@ -2022,16 +2355,56 @@
             "title": "Finalizadas",
             "type": "integer"
           },
+          "fuso_horario": {
+            "description": "Fuso IANA em que `chegadas_por_hora` foi agrupado (o do terminal).",
+            "title": "Fuso Horario",
+            "type": "string"
+          },
+          "horas_de_pico": {
+            "description": "Horas (0-23) com o maior número de chegadas; todas as empatadas. Vazio se não houve chegada no período.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Horas De Pico",
+            "type": "array"
+          },
           "interrupcoes": {
             "title": "Interrupcoes",
             "type": "integer"
+          },
+          "maiores_esperas": {
+            "description": "As 10 operações liberadas no período com maior espera até o primeiro início (mesma regra de inclusão das médias); maior espera primeiro, empate pela chegada mais antiga. Não inclui esperas posteriores a uma interrupção.",
+            "items": {
+              "$ref": "#/components/schemas/EsperaOperacaoResposta"
+            },
+            "title": "Maiores Esperas",
+            "type": "array"
           },
           "ocorrencias_por_tipo": {
             "additionalProperties": {
               "type": "integer"
             },
+            "description": "Ocorrências criadas no período (`criada_em` em [de, ate)), por tipo, de qualquer operação (ativa, finalizada ou cancelada) e em qualquer estado da ocorrência. Não depende da liberação da operação. Só os tipos com ocorrência aparecem.",
             "title": "Ocorrencias Por Tipo",
             "type": "object"
+          },
+          "operacoes_sem_espera_medida": {
+            "description": "Operações que chegaram no período mas ficaram fora do ranking por não ser possível medir a espera (ex.: cancelamento sem evento no histórico; dado incoerente).",
+            "title": "Operacoes Sem Espera Medida",
+            "type": "integer"
+          },
+          "operacoes_sem_placa_valida": {
+            "description": "Operações que chegaram no período, com espera mensurável, mas fora do ranking por placa ausente ou inválida (não podem ser atribuídas a um caminhão). Não se soma a `operacoes_sem_espera_medida`: as duas contagens são exclusivas.",
+            "title": "Operacoes Sem Placa Valida",
+            "type": "integer"
+          },
+          "produtividade_por_tipo": {
+            "description": "Produtividade de carga e de descarga (sempre os dois itens, nesta ordem). Usa as operações liberadas em [de, ate) que não foram canceladas (mesmo após iniciar), iniciaram e têm tempo operado maior que zero; `operacoes` e `tempo_operado_minutos` vêm da mesma população. Independente de `tempo_medio_operado_minutos`.",
+            "items": {
+              "$ref": "#/components/schemas/ProdutividadePorTipoResposta"
+            },
+            "title": "Produtividade Por Tipo",
+            "type": "array"
           },
           "tempo_medio_operado_minutos": {
             "anyOf": [
@@ -2043,6 +2416,14 @@
               }
             ],
             "title": "Tempo Medio Operado Minutos"
+          },
+          "uso_de_equipamentos": {
+            "description": "Todos os equipamentos, do maior para o menor tempo de uso no período. Critério próprio: sobreposição das alocações com [de, ate), independente da liberação.",
+            "items": {
+              "$ref": "#/components/schemas/UsoEquipamentoResposta"
+            },
+            "title": "Uso De Equipamentos",
+            "type": "array"
           }
         },
         "required": [
@@ -2051,10 +2432,21 @@
           "finalizadas",
           "concluidas",
           "canceladas",
+          "caminhoes_atendidos",
           "tempo_medio_operado_minutos",
           "espera_media_ate_inicio_minutos",
           "ocorrencias_por_tipo",
-          "interrupcoes"
+          "interrupcoes",
+          "maiores_esperas",
+          "uso_de_equipamentos",
+          "cargas_por_caracteristica",
+          "chegadas_por_hora",
+          "horas_de_pico",
+          "fuso_horario",
+          "caminhoes_que_mais_esperaram",
+          "operacoes_sem_espera_medida",
+          "operacoes_sem_placa_valida",
+          "produtividade_por_tipo"
         ],
         "title": "RelatorioResposta",
         "type": "object"
@@ -2250,6 +2642,37 @@
           "nova_senha"
         ],
         "title": "TrocaDeSenhaEntrada",
+        "type": "object"
+      },
+      "UsoEquipamentoResposta": {
+        "properties": {
+          "equipamento_id": {
+            "format": "uuid",
+            "title": "Equipamento Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "operacoes_atendidas": {
+            "description": "Operações distintas (interrupção/retomada = 1).",
+            "title": "Operacoes Atendidas",
+            "type": "integer"
+          },
+          "tempo_de_uso_minutos": {
+            "description": "Tempo de alocação que se sobrepõe ao período (a aberta conta até agora).",
+            "title": "Tempo De Uso Minutos",
+            "type": "number"
+          }
+        },
+        "required": [
+          "equipamento_id",
+          "nome",
+          "tempo_de_uso_minutos",
+          "operacoes_atendidas"
+        ],
+        "title": "UsoEquipamentoResposta",
         "type": "object"
       },
       "UsuarioResposta": {
@@ -3182,6 +3605,108 @@
         ]
       }
     },
+    "/api/v1/operations/active-details": {
+      "get": {
+        "operationId": "detalhes_das_operacoes_ativas_api_v1_operations_active_details_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OperacaoResposta"
+                  },
+                  "title": "Response Detalhes Das Operacoes Ativas Api V1 Operations Active Details Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhe de todas as operações ativas, em uma única consulta",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/history": {
+      "get": {
+        "operationId": "operacoes_anteriores_api_v1_operations_history_get",
+        "parameters": [
+          {
+            "description": "Placa exata (qualquer grafia); sem correspondência parcial",
+            "in": "query",
+            "name": "placa",
+            "required": true,
+            "schema": {
+              "description": "Placa exata (qualquer grafia); sem correspondência parcial",
+              "title": "Placa",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deslocamento",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Deslocamento",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperacoesAnterioresResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Operações anteriores (liberadas ou canceladas) de uma placa, mais recentes primeiro",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
     "/api/v1/operations/{operacao_id}": {
       "get": {
         "operationId": "consultar_operacao_api_v1_operations__operacao_id__get",
@@ -3853,6 +4378,68 @@
           }
         ],
         "summary": "Fila de atendimento ordenada",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/reports/finalized-count": {
+      "get": {
+        "operationId": "contagem_de_finalizadas_api_v1_reports_finalized_count_get",
+        "parameters": [
+          {
+            "description": "Início (com fuso), inclusivo",
+            "in": "query",
+            "name": "de",
+            "required": true,
+            "schema": {
+              "description": "Início (com fuso), inclusivo",
+              "format": "date-time",
+              "title": "De",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Fim (com fuso), exclusivo",
+            "in": "query",
+            "name": "ate",
+            "required": true,
+            "schema": {
+              "description": "Fim (com fuso), exclusivo",
+              "format": "date-time",
+              "title": "Ate",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizadasNoPeriodoResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Contagem de operações liberadas em [de, ate): só o total, sem o relatório completo",
         "tags": [
           "Gestão"
         ]

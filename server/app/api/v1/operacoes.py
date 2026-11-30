@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.v1.deps import (
     Usuario,
@@ -27,12 +27,15 @@ from app.api.v1.deps import (
     get_iniciar_operacao,
     get_interromper_operacao,
     get_liberar_caminhao,
+    get_listar_detalhes_das_operacoes_ativas,
+    get_listar_operacoes_anteriores,
     get_previsao_de_alocacao,
     get_registrar_chegada,
     get_registrar_inspecao,
     get_validar_documentacao,
     usuario_autenticado,
 )
+from app.api.v1.esquemas_gestao import OperacoesAnterioresResposta, operacoes_anteriores_resposta
 from app.api.v1.esquemas_operacao import (
     CancelamentoEntrada,
     ChegadaEntrada,
@@ -65,6 +68,8 @@ from app.application.casos_de_uso import (
     IniciarOperacao,
     InterromperOperacao,
     LiberarCaminhao,
+    ListarDetalhesDasOperacoesAtivas,
+    ListarOperacoesAnteriores,
     PrevisaoDeAlocacao,
     RegistrarChegada,
     RegistrarInspecao,
@@ -104,6 +109,41 @@ def registrar_chegada(
         )
     )
     return chegada_resposta(resultado)
+
+
+@router.get(
+    "/history",
+    response_model=OperacoesAnterioresResposta,
+    summary="Operações anteriores (liberadas ou canceladas) de uma placa, mais recentes primeiro",
+)
+def operacoes_anteriores(
+    caso: Annotated[ListarOperacoesAnteriores, Depends(get_listar_operacoes_anteriores)],
+    placa: Annotated[
+        str, Query(description="Placa exata (qualquer grafia); sem correspondência parcial")
+    ],
+    limite: Annotated[int, Query(ge=1, le=ListarOperacoesAnteriores.LIMITE_MAXIMO)] = (
+        ListarOperacoesAnteriores.LIMITE_PADRAO
+    ),
+    deslocamento: Annotated[int, Query(ge=0)] = 0,
+) -> OperacoesAnterioresResposta:
+    # Declarada ANTES de ``/{operacao_id}``: senão "history" seria lido como id.
+    pagina = caso.executar(placa, limite=limite, deslocamento=deslocamento)
+    return operacoes_anteriores_resposta(pagina, limite=limite, deslocamento=deslocamento)
+
+
+@router.get(
+    "/active-details",
+    response_model=list[OperacaoResposta],
+    summary="Detalhe de todas as operações ativas, em uma única consulta",
+)
+def detalhes_das_operacoes_ativas(
+    caso: Annotated[
+        ListarDetalhesDasOperacoesAtivas, Depends(get_listar_detalhes_das_operacoes_ativas)
+    ],
+) -> list[OperacaoResposta]:
+    # Declarada ANTES de ``/{operacao_id}``: senão "active-details" seria lido como id (422).
+    # Cada item é idêntico ao de ``GET /operations/{id}``; as ativas, as de ``GET /operations``.
+    return [operacao_resposta(visao) for visao in caso.executar()]
 
 
 @router.get(

@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import case, func, select
@@ -44,13 +45,15 @@ from app.application.erros import ErroDeUso, HistoricoImutavel
 from app.application.repositorios import (
     FiltroDeOcorrencias,
     OcorrenciaComOperacao,
+    OperacaoAnterior,
     PaginaDeOcorrencias,
+    PaginaDeOperacoesAnteriores,
 )
 from app.domain.erros import NaoEncontrado
 from app.domain.fluxo import ESTADOS_TERMINAIS
 from app.domain.operacao import Operacao
 from app.domain.registros import EventoHistorico, Inspecao, Interrupcao, Ocorrencia
-from app.domain.tipos import EstadoCaminhao, EstadoOcorrencia
+from app.domain.tipos import EstadoCaminhao, EstadoOcorrencia, TipoOcorrencia
 from app.infrastructure.db.mapeadores import operacao as mapa
 from app.infrastructure.db.modelos import (
     CaminhaoModelo,
@@ -72,6 +75,27 @@ _CARREGAR = (
     selectinload(OperacaoModelo.ocorrencias),
     selectinload(OperacaoModelo.interrupcoes),
 )
+
+
+def _liberada_em_sql():
+    """Subconsulta escalar: o instante da liberação da operação (a linha de ``operacao`` da consulta
+    externa), isto é, o último evento do histórico que levou a ``FINALIZADO``.
+
+    É a versão SQL de ``liberada_em()`` (``casos_de_uso/consultas.py``), que percorre o histórico
+    do fim para o começo. As duas coincidem porque ``FINALIZADO`` é terminal (``fluxo.py`` não dá
+    transição de saída): há no máximo UM evento com ``estado_novo = FINALIZADO`` por operação, então
+    "o último por ``ordem``" (Python) e "o de maior ``ocorrido_em``" (SQL) são o mesmo evento.
+    Compartilhada por ``listar_anteriores_da_placa`` e ``contar_liberadas`` para a regra existir
+    uma só vez no SQL."""
+    return (
+        select(func.max(EventoHistoricoModelo.ocorrido_em))
+        .where(
+            EventoHistoricoModelo.operacao_id == OperacaoModelo.id,
+            EventoHistoricoModelo.estado_novo == EstadoCaminhao.FINALIZADO,
+        )
+        .correlate(OperacaoModelo)
+        .scalar_subquery()
+    )
 
 
 @dataclass
@@ -199,6 +223,16 @@ class RepositorioDeOperacoesSql:
         modelos = self._contexto.sessao.scalars(consulta).all()
         return [self._rastrear(m).dominio for m in modelos]
 
+    def listar_por_chegada(self, de: datetime, ate: datetime) -> list[Operacao]:
+        consulta = (
+            select(OperacaoModelo)
+            .where(OperacaoModelo.chegada_em >= de, OperacaoModelo.chegada_em < ate)
+            .order_by(OperacaoModelo.chegada_em, OperacaoModelo.id)
+            .options(*_CARREGAR)
+        )
+        modelos = self._contexto.sessao.scalars(consulta).all()
+        return [self._rastrear(m).dominio for m in modelos]
+
     def listar_ocorrencias(
         self, filtro: FiltroDeOcorrencias, *, limite: int, deslocamento: int = 0
     ) -> PaginaDeOcorrencias:
@@ -276,6 +310,103 @@ class RepositorioDeOperacoesSql:
             for oc, tipo_operacao, estado_operacao, cancelada, placa, transportadora in linhas
         ]
         return PaginaDeOcorrencias(itens=itens, total=total, abertas=abertas, resolvidas=resolvidas)
+
+    def contar_chegadas_por_hora(self, de: datetime, ate: datetime, fuso: str) -> dict[int, int]:
+        """Uma agregação sobre ``operacao.chegada_em`` (``timestamptz``, instante absoluto).
+
+        ``timezone(fuso, chegada_em)`` devolve a hora de parede no fuso do terminal (o banco aplica
+        as regras do fuso, inclusive mudanças de horário) e ``extract(hour ...)`` a hora do dia. O
+        intervalo ``[de, ate)`` é comparado em instantes, sem converter; cada linha é uma operação.
+        """
+        hora = func.extract("hour", func.timezone(fuso, OperacaoModelo.chegada_em))
+        linhas = self._contexto.sessao.execute(
+            select(hora, func.count())
+            .where(OperacaoModelo.chegada_em >= de, OperacaoModelo.chegada_em < ate)
+            .group_by(hora)
+        ).tuples()
+        return {int(h): quantidade for h, quantidade in linhas}
+
+    def contar_liberadas(self, de: datetime, ate: datetime) -> int:
+        """Um ``SELECT count(*)`` sobre ``operacao``: as ``FINALIZADO`` cuja liberação (subconsulta
+        ``_liberada_em_sql``) está em ``[de, ate)``. Não carrega o agregado nem relacionamento
+        algum: o banco devolve só o número. Liberação nula (sem evento de finalização) nunca casa."""
+        liberada_em = _liberada_em_sql()
+        total = self._contexto.sessao.scalar(
+            select(func.count())
+            .select_from(OperacaoModelo)
+            .where(
+                OperacaoModelo.estado == EstadoCaminhao.FINALIZADO,
+                liberada_em >= de,
+                liberada_em < ate,
+            )
+        )
+        return total or 0
+
+    def contar_ocorrencias_por_tipo(self, de: datetime, ate: datetime) -> dict[TipoOcorrencia, int]:
+        """Uma agregação (``GROUP BY tipo``) sobre ``ocorrencia.criada_em`` em ``[de, ate)``, sem
+        junção com a operação: o estado dela não entra, nem o da ocorrência. Cada linha da tabela
+        é uma ocorrência, então nenhuma é contada duas vezes."""
+        linhas = self._contexto.sessao.execute(
+            select(OcorrenciaModelo.tipo, func.count())
+            .where(OcorrenciaModelo.criada_em >= de, OcorrenciaModelo.criada_em < ate)
+            .group_by(OcorrenciaModelo.tipo)
+        ).tuples()
+        return {tipo: quantidade for tipo, quantidade in linhas}
+
+    def listar_anteriores_da_placa(
+        self, placa: str, *, limite: int, deslocamento: int = 0
+    ) -> PaginaDeOperacoesAnteriores:
+        """Duas consultas (contagem e página), ambas filtradas por ``placa = :placa`` (igualdade
+        exata, índice único da placa) e ``estado = FINALIZADO``. A liberação vem de uma subconsulta
+        correlacionada sobre ``historico_evento`` (índice ``operacao_id, ordem``); a ordem e a
+        página são resolvidas no banco, sem carregar o agregado e sem N+1."""
+        if limite < 0 or deslocamento < 0:
+            raise ErroDeUso("Limite e deslocamento não podem ser negativos.")
+        sessao = self._contexto.sessao
+        condicoes = (
+            CaminhaoModelo.placa == placa,
+            OperacaoModelo.estado == EstadoCaminhao.FINALIZADO,
+        )
+        total = sessao.scalar(
+            select(func.count())
+            .select_from(OperacaoModelo)
+            .join(CaminhaoModelo, OperacaoModelo.caminhao_id == CaminhaoModelo.id)
+            .where(*condicoes)
+        )
+        liberada_em = _liberada_em_sql()
+        linhas = (
+            sessao.execute(
+                select(
+                    OperacaoModelo.id,
+                    CaminhaoModelo.placa,
+                    TransportadoraModelo.nome,
+                    OperacaoModelo.tipo,
+                    OperacaoModelo.chegada_em,
+                    OperacaoModelo.iniciada_em,
+                    liberada_em.label("liberada_em"),
+                    OperacaoModelo.cancelada,
+                    OperacaoModelo.motivo_cancelamento,
+                )
+                .join(CaminhaoModelo, OperacaoModelo.caminhao_id == CaminhaoModelo.id)
+                .join(
+                    TransportadoraModelo,
+                    OperacaoModelo.transportadora_id == TransportadoraModelo.id,
+                )
+                .where(*condicoes)
+                .order_by(
+                    liberada_em.desc().nulls_last(),
+                    OperacaoModelo.chegada_em.desc(),
+                    OperacaoModelo.id,
+                )
+                .limit(limite)
+                .offset(deslocamento)
+            )
+            .tuples()
+            .all()
+        )
+        return PaginaDeOperacoesAnteriores(
+            itens=[OperacaoAnterior(*linha) for linha in linhas], total=total or 0
+        )
 
     def _rastrear(self, modelo: OperacaoModelo) -> _Rastro:
         existente = self._rastros.get(modelo.id)

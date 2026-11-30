@@ -1,7 +1,10 @@
 "use client";
 
 import { Plus, Search } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { useAuth } from "@/auth/auth-provider";
+import { LogoTerminal } from "@/components/brand/logo-terminal";
 import { Acao } from "@/components/terminal/actions";
 import { montarHref } from "@/lib/terminal-contexto";
 import { useAgora } from "@/store/use-terminal";
@@ -31,37 +34,58 @@ function DataHora() {
   );
 }
 
+/**
+ * Busca global por placa. É um formulário GET para `/fila?q=`, então a URL é a
+ * fonte do termo aplicado: o campo nasce com esse termo (também ao recarregar) e
+ * é remontado quando ele muda (ex.: "Limpar busca"). O formulário envia só `q`,
+ * então uma nova pesquisa substitui a anterior, sem herdar outros parâmetros.
+ */
+export function CampoBuscaPlaca({ termoAplicado }: { termoAplicado: string }) {
+  return (
+    <form action="/fila" role="search" className="mx-auto w-full max-w-[440px]">
+      <label className="relative block">
+        <span className="sr-only">Buscar caminhão por placa</span>
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-t3"
+          aria-hidden="true"
+        />
+        <input
+          key={termoAplicado}
+          type="search"
+          name="q"
+          defaultValue={termoAplicado}
+          placeholder="Buscar placa do caminhão"
+          className="h-9 w-full rounded-ds-lg border border-line-resource bg-surface pr-3 pl-9 text-sm text-t1 placeholder:text-t3"
+        />
+      </label>
+    </form>
+  );
+}
+
+/**
+ * Único ponto que lê a URL. `useSearchParams()` em rota estática exige um `Suspense`
+ * acima dele (a barra fica no layout, fora do `Suspense` de cada página), então a
+ * leitura vive aqui e a `TopBar` a envolve em uma fronteira própria.
+ */
+function BuscaPlacaDaUrl() {
+  const termoAplicado = useSearchParams().get("q") ?? "";
+  return <CampoBuscaPlaca termoAplicado={termoAplicado} />;
+}
+
 export function TopBar() {
   const { pode } = useAuth();
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-line bg-surface px-4">
       <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-8 items-center justify-center rounded-ds-md bg-line-brand text-xs font-semibold text-on-brand"
-        >
-          TP
-        </span>
+        <LogoTerminal tamanho={32} className="size-8 shrink-0 text-brand" />
         <span className="hidden text-base font-semibold text-t1 sm:inline">
           Terminal Portuário
         </span>
       </div>
 
-      <form action="/fila" role="search" className="mx-auto w-full max-w-[440px]">
-        <label className="relative block">
-          <span className="sr-only">Buscar caminhão por placa</span>
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-t3"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            name="q"
-            placeholder="Buscar placa do caminhão"
-            className="h-9 w-full rounded-ds-lg border border-line-resource bg-surface pr-3 pl-9 text-sm text-t1 placeholder:text-t3"
-          />
-        </label>
-      </form>
+      <Suspense fallback={<CampoBuscaPlaca termoAplicado="" />}>
+        <BuscaPlacaDaUrl />
+      </Suspense>
 
       <span className="hidden text-sm text-t3 lg:inline">
         <DataHora />

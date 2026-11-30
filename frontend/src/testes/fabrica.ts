@@ -3,8 +3,10 @@ import type {
   AreaResposta,
   DocaStatus,
   EquipamentoStatus,
+  FinalizadasNoPeriodoResposta,
   ItemDaFila,
   OcorrenciaResposta,
+  OperacaoAnteriorResposta,
   OperacaoResposta,
   PainelResposta,
   RecursosResposta,
@@ -81,6 +83,21 @@ export const operacao = (extra: Partial<OperacaoResposta> = {}): OperacaoRespost
   ...extra,
 });
 
+export const operacaoAnterior = (extra: Partial<OperacaoAnteriorResposta> = {}): OperacaoAnteriorResposta => ({
+  id: "ant-1",
+  placa: "ABC1D23",
+  transportadora: "Rota Sul",
+  tipo: "descarga",
+  estado: "FINALIZADO",
+  chegada_em: "2026-11-20T13:00:00Z", // 10:00 em São Paulo
+  iniciada_em: "2026-11-20T13:25:00Z",
+  liberada_em: "2026-11-20T14:30:00Z", // 11:30 em São Paulo
+  cancelada: false,
+  motivo_cancelamento: null,
+  espera_minutos: 25,
+  ...extra,
+});
+
 export const painel = (extra: Partial<PainelResposta> = {}): PainelResposta => ({
   gerado_em: "2026-11-25T12:00:00Z",
   operacoes_ativas: 3,
@@ -96,16 +113,37 @@ export const painel = (extra: Partial<PainelResposta> = {}): PainelResposta => (
   ...extra,
 });
 
+export const contagemFinalizadas = (extra: Partial<FinalizadasNoPeriodoResposta> = {}): FinalizadasNoPeriodoResposta => ({
+  de: "2026-11-25T03:00:00Z",
+  ate: "2026-11-25T12:01:00Z",
+  finalizadas: 4,
+  ...extra,
+});
+
 export const relatorio = (extra: Partial<RelatorioResposta> = {}): RelatorioResposta => ({
   de: "2026-11-25T03:00:00Z",
   ate: "2026-11-25T12:01:00Z",
   finalizadas: 4,
   concluidas: 3,
   canceladas: 1,
+  caminhoes_atendidos: 2,
   interrupcoes: 2,
   espera_media_ate_inicio_minutos: 25.5,
   tempo_medio_operado_minutos: null,
   ocorrencias_por_tipo: {},
+  maiores_esperas: [],
+  uso_de_equipamentos: [],
+  cargas_por_caracteristica: [],
+  chegadas_por_hora: Array.from({ length: 24 }, (_, hora) => ({ hora, chegadas: 0 })),
+  horas_de_pico: [],
+  fuso_horario: "America/Sao_Paulo",
+  caminhoes_que_mais_esperaram: [],
+  operacoes_sem_espera_medida: 0,
+  operacoes_sem_placa_valida: 0,
+  produtividade_por_tipo: [
+    { tipo: "carga", operacoes: 0, tempo_operado_minutos: 0, operacoes_por_hora: null },
+    { tipo: "descarga", operacoes: 0, tempo_operado_minutos: 0, operacoes_por_hora: null },
+  ],
   ...extra,
 });
 

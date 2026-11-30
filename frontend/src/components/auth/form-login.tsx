@@ -3,6 +3,7 @@
 import { LogIn } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LogoTerminal } from "@/components/brand/logo-terminal";
 import { useAuth } from "@/auth/auth-provider";
 import { mensagemDeErro } from "@/api/erros";
 import { BotaoAcao } from "@/components/terminal/actions";
@@ -47,12 +48,7 @@ export function FormLogin() {
     <main className="flex min-h-screen items-center justify-center bg-canvas p-4">
       <div className="flex w-full max-w-sm flex-col gap-6 rounded-ds-lg border border-line bg-surface p-6">
         <header className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex size-9 items-center justify-center rounded-ds-md bg-line-brand text-xs font-semibold text-on-brand"
-          >
-            TP
-          </span>
+          <LogoTerminal className="size-9 shrink-0 text-brand" />
           <div className="flex flex-col">
             <h1 className="text-lg font-semibold text-t1">Terminal Portuário</h1>
             <p className="text-sm text-t2">Entre com seu acesso para continuar.</p>

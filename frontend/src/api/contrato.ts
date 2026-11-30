@@ -20,6 +20,13 @@ export interface AreaResposta {
   refrigerada: boolean;
 }
 
+export interface CaminhaoQueMaisEsperouResposta {
+  espera_total_minutos: number;
+  maior_espera_minutos: number;
+  operacoes: number;
+  placa: string;
+}
+
 export interface CaminhaoResposta {
   id: string;
   placa: string;
@@ -31,6 +38,11 @@ export interface CancelamentoEntrada {
 }
 
 export type CaracteristicaCarga = "comum" | "frágil" | "refrigerada" | "perigosa" | "prioritária";
+
+export interface CargaPorCaracteristicaResposta {
+  caracteristica: CaracteristicaCarga;
+  operacoes: number;
+}
 
 export interface CargaResposta {
   caracteristicas: CaracteristicaCarga[];
@@ -76,6 +88,11 @@ export interface ChegadaResposta {
   vaga: VagaResposta | null;
 }
 
+export interface ChegadasPorHoraResposta {
+  chegadas: number;
+  hora: number;
+}
+
 export interface DocaResposta {
   area_id: string;
   area_nome: string;
@@ -115,6 +132,14 @@ export interface EquipamentoStatus {
   operacao_id: string | null;
 }
 
+export interface EsperaOperacaoResposta {
+  chegada_em: string;
+  espera_minutos: number;
+  operacao_id: string;
+  placa: string;
+  transportadora: string;
+}
+
 export type EstadoCaminhao = "AGUARDANDO_DOCUMENTACAO" | "AGUARDANDO_INSPECAO" | "AGUARDANDO_ENTRADA" | "NO_PATIO" | "AGUARDANDO_RECURSO" | "EM_OPERACAO" | "AGUARDANDO_LIBERACAO" | "FINALIZADO";
 
 export type EstadoOcorrencia = "ABERTA" | "RESOLVIDA";
@@ -134,6 +159,12 @@ export interface EventoResposta {
 export interface FatorResposta {
   origem: string;
   pontos: number;
+}
+
+export interface FinalizadasNoPeriodoResposta {
+  ate: string;
+  de: string;
+  finalizadas: number;
 }
 
 export type FuncaoFuncionario = "RECEPCAO" | "INSPETOR" | "OPERADOR" | "SUPERVISOR" | "ADMINISTRADOR";
@@ -282,6 +313,20 @@ export interface OcorrenciasResposta {
   total: number;
 }
 
+export interface OperacaoAnteriorResposta {
+  cancelada: boolean;
+  chegada_em: string;
+  espera_minutos: number | null;
+  estado: EstadoCaminhao;
+  id: string;
+  iniciada_em: string | null;
+  liberada_em: string | null;
+  motivo_cancelamento: string | null;
+  placa: string;
+  tipo: TipoOperacao;
+  transportadora: string;
+}
+
 export interface OperacaoDaOcorrencia {
   cancelada: boolean;
   estado: EstadoCaminhao;
@@ -329,6 +374,13 @@ export interface OperacaoResumo {
   transportadora: string;
 }
 
+export interface OperacoesAnterioresResposta {
+  deslocamento: number;
+  itens: OperacaoAnteriorResposta[];
+  limite: number;
+  total: number;
+}
+
 export interface PainelResposta {
   areas_interditadas: number;
   docas: ResumoRecursosResposta;
@@ -351,6 +403,13 @@ export interface PrevisaoResposta {
   vaga: VagaResposta | null;
 }
 
+export interface ProdutividadePorTipoResposta {
+  operacoes: number;
+  operacoes_por_hora: number | null;
+  tempo_operado_minutos: number;
+  tipo: TipoOperacao;
+}
+
 export interface RecursosResposta {
   areas: AreaResposta[];
   docas: DocaStatus[];
@@ -364,14 +423,25 @@ export interface RedefinirSenhaEntrada {
 
 export interface RelatorioResposta {
   ate: string;
+  caminhoes_atendidos: number;
+  caminhoes_que_mais_esperaram: CaminhaoQueMaisEsperouResposta[];
   canceladas: number;
+  cargas_por_caracteristica: CargaPorCaracteristicaResposta[];
+  chegadas_por_hora: ChegadasPorHoraResposta[];
   concluidas: number;
   de: string;
   espera_media_ate_inicio_minutos: number | null;
   finalizadas: number;
+  fuso_horario: string;
+  horas_de_pico: number[];
   interrupcoes: number;
+  maiores_esperas: EsperaOperacaoResposta[];
   ocorrencias_por_tipo: Record<string, number>;
+  operacoes_sem_espera_medida: number;
+  operacoes_sem_placa_valida: number;
+  produtividade_por_tipo: ProdutividadePorTipoResposta[];
   tempo_medio_operado_minutos: number | null;
+  uso_de_equipamentos: UsoEquipamentoResposta[];
 }
 
 export interface ResumoRecursosResposta {
@@ -413,6 +483,13 @@ export interface TransportadoraResposta {
 export interface TrocaDeSenhaEntrada {
   nova_senha: string;
   senha_atual: string;
+}
+
+export interface UsoEquipamentoResposta {
+  equipamento_id: string;
+  nome: string;
+  operacoes_atendidas: number;
+  tempo_de_uso_minutos: number;
 }
 
 export interface UsuarioResposta {

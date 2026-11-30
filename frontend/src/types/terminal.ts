@@ -235,11 +235,8 @@ export interface DashboardResumo {
   };
 }
 
-/** `GET /api/reports/timings`. */
+/** Tempos do Terminal. As médias do período são só da página Relatórios (`/reports/summary`). */
 export interface RelatorioTempos {
-  /** `null` quando não há operações no período. */
-  media_espera_minutos: number | null;
-  media_operacao_minutos: number | null;
   /** A API não informa média por etapa: fica vazio. */
   media_por_etapa_minutos: Partial<Record<EstadoCaminhao, number>>;
 }

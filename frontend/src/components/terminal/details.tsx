@@ -392,6 +392,7 @@ export function DetalheCaminhao({
   linkPatio,
   acoes,
   responsavelDe,
+  anterior,
 }: {
   op: Operacao;
   item: ItemFilaProposto | null;
@@ -404,6 +405,12 @@ export function DetalheCaminhao({
   acoes?: React.ReactNode;
   /** Nome do funcionário pelo id (responsável da operação e dos eventos). */
   responsavelDe?: (id: string | null) => string | null;
+  /**
+   * Operação já liberada (aberta pelo histórico da placa): no lugar da etapa atual mostra o
+   * resultado e omite os recursos, que a API não informa para operações encerradas (os de hoje
+   * não são os dela).
+   */
+  anterior?: { resultado: string; liberadaEm: string | null; espera: string; motivo: string | null };
 }) {
   return (
     <>
@@ -411,7 +418,9 @@ export function DetalheCaminhao({
         <h2 className="font-mono text-xl font-medium text-t1">{op.caminhao.placa}</h2>
         <p className="text-sm text-t2">{op.carga.descricao}</p>
         <div className="flex flex-wrap gap-1.5 pt-1">
-          <Badge variant="neutral">{etapaLonga(op.estado)}</Badge>
+          <Badge variant={anterior && op.cancelada ? "attention" : "neutral"}>
+            {anterior ? anterior.resultado : etapaLonga(op.estado)}
+          </Badge>
           {op.carga.caracteristicas.map((c) => (
             <Badge key={c} variant="neutral">
               {rotuloCaracteristica(c)}
@@ -422,14 +431,27 @@ export function DetalheCaminhao({
 
       {acoes}
 
-      <SecaoPainel titulo="Etapa atual">
-        <dl>
-          <Campo rotulo="Etapa">{etapaLonga(op.estado)}</Campo>
-          <Campo rotulo="Na etapa há">{etapa.desde}</Campo>
-          {etapa.media && <Campo rotulo="Média da etapa">{etapa.media}</Campo>}
-          {item?.motivo_espera && <Campo rotulo="Motivo da espera">{item.motivo_espera}</Campo>}
-        </dl>
-      </SecaoPainel>
+      {anterior ? (
+        <SecaoPainel titulo="Resultado">
+          <dl>
+            <Campo rotulo="Resultado">{anterior.resultado}</Campo>
+            <Campo rotulo="Liberada em">
+              {anterior.liberadaEm ? formatarDataHora(anterior.liberadaEm) : "—"}
+            </Campo>
+            <Campo rotulo="Espera até iniciar">{anterior.espera}</Campo>
+            {anterior.motivo && <Campo rotulo="Motivo do cancelamento">{anterior.motivo}</Campo>}
+          </dl>
+        </SecaoPainel>
+      ) : (
+        <SecaoPainel titulo="Etapa atual">
+          <dl>
+            <Campo rotulo="Etapa">{etapaLonga(op.estado)}</Campo>
+            <Campo rotulo="Na etapa há">{etapa.desde}</Campo>
+            {etapa.media && <Campo rotulo="Média da etapa">{etapa.media}</Campo>}
+            {item?.motivo_espera && <Campo rotulo="Motivo da espera">{item.motivo_espera}</Campo>}
+          </dl>
+        </SecaoPainel>
+      )}
 
       <dl>
         <Campo rotulo="Motorista">{op.caminhao.motorista.nome}</Campo>
@@ -439,15 +461,23 @@ export function DetalheCaminhao({
         {responsavelDe?.(op.funcionario_responsavel_id) && (
           <Campo rotulo="Responsável">{responsavelDe(op.funcionario_responsavel_id)}</Campo>
         )}
-        <Campo rotulo="Espera">
-          {formatarDuracao(item?.espera_minutos ?? op.tempos_minutos.espera)}
-        </Campo>
-        {op.tempos_minutos.operacao > 0 && (
-          <Campo rotulo="Já operado">{formatarDuracao(op.tempos_minutos.operacao)}</Campo>
+        {!anterior && (
+          <Campo rotulo="Espera">
+            {formatarDuracao(item?.espera_minutos ?? op.tempos_minutos.espera)}
+          </Campo>
         )}
-        <Campo rotulo="Vaga">{recursos.vaga ?? "—"}</Campo>
-        <Campo rotulo="Doca">{recursos.doca ?? "—"}</Campo>
-        <Campo rotulo="Equipamento">{recursos.equipamento ?? "—"}</Campo>
+        {op.tempos_minutos.operacao > 0 && (
+          <Campo rotulo={anterior ? "Tempo operado" : "Já operado"}>
+            {formatarDuracao(op.tempos_minutos.operacao)}
+          </Campo>
+        )}
+        {!anterior && (
+          <>
+            <Campo rotulo="Vaga">{recursos.vaga ?? "—"}</Campo>
+            <Campo rotulo="Doca">{recursos.doca ?? "—"}</Campo>
+            <Campo rotulo="Equipamento">{recursos.equipamento ?? "—"}</Campo>
+          </>
+        )}
       </dl>
 
       {item && (

@@ -31,6 +31,8 @@ from app.application.casos_de_uso import (
     IniciarOperacao,
     InterromperOperacao,
     LiberarCaminhao,
+    ListarDetalhesDasOperacoesAtivas,
+    ListarOperacoesAnteriores,
     PrevisaoDeAlocacao,
     RegistrarChegada,
     RegistrarInspecao,
@@ -121,6 +123,16 @@ def get_alterar_interdicao(fabrica: Fabrica, relogio: RelogioDaApi) -> AlterarIn
 
 def get_consultar_operacao(fabrica: Fabrica) -> ConsultarOperacao:
     return ConsultarOperacao(fabrica)
+
+
+def get_listar_detalhes_das_operacoes_ativas(
+    fabrica: Fabrica,
+) -> ListarDetalhesDasOperacoesAtivas:
+    return ListarDetalhesDasOperacoesAtivas(fabrica)
+
+
+def get_listar_operacoes_anteriores(fabrica: Fabrica) -> ListarOperacoesAnteriores:
+    return ListarOperacoesAnteriores(fabrica)
 
 
 # --- autenticação (D5-R) ----------------------------------------------------------------------

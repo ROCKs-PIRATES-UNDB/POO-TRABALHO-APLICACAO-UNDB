@@ -22,6 +22,18 @@ export const LIMITES_TEXTO = {
 /** Forma canônica da placa (B-13): maiúsculas, só letras e dígitos. "abc-1d23" → "ABC1D23". */
 export const normalizarPlaca = (bruta: string): string => bruta.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+/**
+ * Filtro de busca por placa na Fila: ignora caixa e separadores ("via-1a01" encontra "VIA1A01") e
+ * continua casando por trecho. Termo sem letras nem dígitos (ex.: "-") não vira filtro vazio que
+ * casa tudo: cai na comparação literal em maiúsculas.
+ */
+export function placaCombinaComBusca(placa: string, termo: string): boolean {
+  const busca = normalizarPlaca(termo);
+  return busca
+    ? normalizarPlaca(placa).includes(busca)
+    : placa.toUpperCase().includes(termo.trim().toUpperCase());
+}
+
 const PLACA_VALIDA = /^[A-Z0-9]{5,8}$/;
 
 export type CampoNovaOperacao =

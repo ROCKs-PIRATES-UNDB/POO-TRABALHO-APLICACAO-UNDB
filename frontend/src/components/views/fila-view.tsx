@@ -6,6 +6,8 @@ import { ContextPanel } from "@/components/layout/context-panel";
 import { Cartao, CabecalhoCartao, PageHeader } from "@/components/layout/page-header";
 import { Acao } from "@/components/terminal/actions";
 import { PainelCaminhao } from "@/components/terminal/paineis";
+import { AvisoHistoricoPorPlaca, SecaoOperacoesAnteriores } from "@/components/terminal/operacoes-anteriores";
+import { PainelOperacaoAnterior } from "@/components/terminal/painel-operacao-anterior";
 import { EntryRow, TruckRow } from "@/components/terminal/rows";
 import {
   ROTULO_SEVERIDADE,
@@ -18,6 +20,8 @@ import {
   rotuloEspeciais,
   parametro,
 } from "@/lib/terminal";
+import { placaParaHistorico } from "@/lib/historico";
+import { placaCombinaComBusca } from "@/lib/validacao";
 import { montarHref } from "@/lib/terminal-contexto";
 
 export function FilaView() {
@@ -28,25 +32,30 @@ export function FilaView() {
   const q = (parametro(sp, "q") ?? "").trim();
   const placaSelecionada = parametro(sp, "caminhao");
   const op = placaSelecionada ? t.idx.operacaoPorPlaca.get(placaSelecionada) : undefined;
+  // Operação anterior (já liberada) aberta pelo id; só vale se não há um caminhão ativo selecionado.
+  const anteriorSelecionada = !op ? parametro(sp, "operacao") : undefined;
+  // O histórico só é consultado quando a busca parece uma placa (não para transportadora ou nome).
+  const placaHistorico = placaParaHistorico(q);
 
-  const termo = q.toUpperCase();
-  const fila = termo ? t.fila.filter((i) => i.placa.includes(termo)) : t.fila;
+  const termo = q;
+  const fila = termo ? t.fila.filter((i) => placaCombinaComBusca(i.placa, termo)) : t.fila;
 
   // Pré-entrada: caminhões ainda em documentação ou inspeção.
   const preEntrada = t.operacoes.filter(
     (o) =>
       (o.estado === "AGUARDANDO_DOCUMENTACAO" || o.estado === "AGUARDANDO_INSPECAO") &&
-      (!termo || o.caminhao.placa.includes(termo)),
+      (!termo || placaCombinaComBusca(o.caminhao.placa, termo)),
   );
 
   // Execução: caminhões que já saíram da fila e ainda não foram liberados.
   const emExecucao = t.operacoes.filter(
     (o) =>
       (o.estado === "EM_OPERACAO" || o.estado === "AGUARDANDO_LIBERACAO") &&
-      (!termo || o.caminhao.placa.includes(termo)),
+      (!termo || placaCombinaComBusca(o.caminhao.placa, termo)),
   );
 
   const hrefCaminhao = (placa: string) => montarHref("/fila", { caminhao: placa, q });
+  const hrefAnterior = (operacaoId: string) => montarHref("/fila", { operacao: operacaoId, q });
   const fecharHref = montarHref("/fila", { q });
 
   return (
@@ -88,7 +97,7 @@ export function FilaView() {
           ) : (
             <p className="px-5 py-8 text-sm text-t2">
               {termo
-                ? `Nenhum caminhão na fila com a placa “${q}”. A consulta cobre só operações ativas; as já liberadas ou canceladas não aparecem aqui.`
+                ? `Nenhum caminhão na fila com a placa “${q}”. Esta lista cobre só operações ativas${placaHistorico ? "; as já liberadas ou canceladas ficam em “Operações anteriores”, abaixo" : ""}.`
                 : "Nenhum caminhão na fila no momento."}
             </p>
           )}
@@ -136,7 +145,23 @@ export function FilaView() {
             )}
           </div>
         </Cartao>
+
+        {placaHistorico ? (
+          <SecaoOperacoesAnteriores
+            placa={placaHistorico}
+            hrefDe={hrefAnterior}
+            selecionadoId={anteriorSelecionada}
+          />
+        ) : (
+          <AvisoHistoricoPorPlaca termo={q} />
+        )}
       </main>
+
+      {!op && anteriorSelecionada && (
+        <ContextPanel rotulo="Detalhe da operação anterior" fecharHref={fecharHref}>
+          <PainelOperacaoAnterior t={t} operacaoId={anteriorSelecionada} />
+        </ContextPanel>
+      )}
 
       {op && (
         <ContextPanel rotulo="Detalhe do caminhão" fecharHref={fecharHref}>

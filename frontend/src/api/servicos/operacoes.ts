@@ -12,6 +12,7 @@ import type {
   OcorrenciaEntrada,
   OperacaoResposta,
   OperacaoResumo,
+  OperacoesAnterioresResposta,
   PrevisaoResposta,
 } from "../contrato";
 
@@ -20,6 +21,27 @@ const base = (id: string) => `/operations/${encodeURIComponent(id)}`;
 /** Sem `estados`, a API devolve as operações ativas (tudo menos FINALIZADO). */
 export const listarOperacoes = (estados?: readonly EstadoCaminhao[]) =>
   api.get<OperacaoResumo[]>("/operations", { consulta: { estado: estados } });
+
+/**
+ * O detalhe (`OperacaoResposta`, o mesmo de `consultarOperacao`) de TODAS as operações ativas, em
+ * uma só chamada (`GET /operations/active-details`). É o que carrega o Terminal; evita um
+ * `GET /operations/{id}` por operação. As ativas e a ordem são as de `listarOperacoes()`.
+ */
+export const listarDetalhesDasOperacoesAtivas = () => api.get<OperacaoResposta[]>("/operations/active-details");
+
+/**
+ * Operações já liberadas (concluídas ou canceladas) de UMA placa, mais recentes primeiro
+ * (`GET /operations/history`). Placa exata, em qualquer grafia; padrão de 20 por página, até 100.
+ */
+export const listarOperacoesAnteriores = (
+  placa: string,
+  pagina: { limite?: number; deslocamento?: number } = {},
+  signal?: AbortSignal,
+) =>
+  api.get<OperacoesAnterioresResposta>("/operations/history", {
+    signal,
+    consulta: { placa, limite: pagina.limite, deslocamento: pagina.deslocamento },
+  });
 
 export const consultarOperacao = (id: string) => api.get<OperacaoResposta>(base(id));
 

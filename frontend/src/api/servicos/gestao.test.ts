@@ -4,8 +4,8 @@ import type { OcorrenciasResposta } from "../contrato";
 import { ErroApi } from "../erros";
 import { guardarSessao, reiniciarSessaoParaTestes } from "../sessao";
 import { instalarJanela, simularFetch } from "../../testes/ambiente";
-import { ocorrencia } from "../../testes/fabrica";
-import { listarOcorrencias } from "./gestao";
+import { contagemFinalizadas, ocorrencia } from "../../testes/fabrica";
+import { consultarFinalizadas, listarOcorrencias } from "./gestao";
 
 let restaurar: () => void = () => {};
 beforeEach(() => {
@@ -75,4 +75,20 @@ test("401 derruba a sessão; 422 e falha de rede chegam como ErroApi com mensage
   s = simularFetch(() => ({ status: 422, corpo: { detail: [{ type: "less_than_equal", loc: ["query", "limite"], msg: "Input should be less than or equal to 500" }] } }));
   restaurar = s.restaurar;
   await assert.rejects(listarOcorrencias({ limite: 9999 }), (e: unknown) => e instanceof ErroApi && e.status === 422);
+});
+
+test("GET /reports/finalized-count envia só de e ate, com token, e devolve { de, ate, finalizadas }", async () => {
+  const corpo = contagemFinalizadas({ finalizadas: 7 });
+  const s = simularFetch(() => ({ status: 200, corpo }));
+  restaurar = s.restaurar;
+  const r = await consultarFinalizadas("2026-11-25T03:00:00.000Z", "2026-11-25T12:01:00.000Z");
+  const c = s.chamadas[0];
+  assert.equal(c.metodo, "GET");
+  assert.equal(c.url.pathname, "/api/v1/reports/finalized-count");
+  assert.deepEqual(Object.fromEntries(c.url.searchParams.entries()), {
+    de: "2026-11-25T03:00:00.000Z",
+    ate: "2026-11-25T12:01:00.000Z",
+  });
+  assert.equal(c.cabecalhos.Authorization, "Bearer tok-9");
+  assert.deepEqual(r, corpo);
 });

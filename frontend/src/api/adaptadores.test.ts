@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { adaptarFila, adaptarOperacao, adaptarPainel, adaptarRecursos, adaptarTempos, reunirOcorrencias, temposMinutos } from "./adaptadores";
 import type { VagaProposta } from "@/types/terminal-proposto";
-import { itemFila, ocorrencia, operacao, painel, recursos, relatorio } from "../testes/fabrica";
+import { itemFila, ocorrencia, operacao, painel, recursos } from "../testes/fabrica";
 
 const agora = new Date("2026-11-25T12:00:00Z");
 
@@ -48,6 +48,49 @@ test("tempos: espera até iniciar e operação até agora", () => {
   assert.deepEqual(temposMinutos({ chegada_em: "2026-11-25T11:00:00Z", iniciada_em: null, finalizada_em: null }, agora), { espera: 60, operacao: 0 });
 });
 
+const ev = (estado_novo: string, ocorrido_em: string) =>
+  ({ id: `e-${estado_novo}-${ocorrido_em}`, descricao: "", estado_anterior: null, estado_novo, ocorrido_em, responsavel_id: null, tipo: "TRANSICAO" }) as never;
+const canceladaApos = (historico: unknown[]) => ({
+  chegada_em: "2026-11-25T23:00:00Z",
+  iniciada_em: "2026-11-25T23:50:00Z",
+  finalizada_em: null,
+  cancelada: true,
+  estado: "FINALIZADO" as const,
+  historico: historico as never,
+});
+
+test("QA-01 caso 1: cancelada após o início usa o instante do cancelamento e não cresce com o relógio", () => {
+  const op = canceladaApos([
+    ev("AGUARDANDO_LIBERACAO", "2026-11-26T00:55:00Z"),
+    ev("FINALIZADO", "2026-11-26T03:00:00Z"),
+  ]);
+  assert.equal(temposMinutos(op, new Date("2026-11-28T16:00:00Z")).operacao, 65);
+  assert.equal(temposMinutos(op, new Date("2026-12-30T00:00:00Z")).operacao, 65);
+});
+
+test("QA-01 caso 2: cancelada após o início sem instante confiável não usa agora", () => {
+  const op = canceladaApos([ev("FINALIZADO", "2026-11-26T03:00:00Z")]);
+  assert.equal(temposMinutos(op, new Date("2026-11-28T16:00:00Z")).operacao, 0);
+  assert.equal(temposMinutos({ ...op, historico: [] }, new Date("2026-11-28T16:00:00Z")).operacao, 0);
+});
+
+test("QA-01 caso 3: finalizada normalmente preserva o cálculo", () => {
+  const op = { chegada_em: "2026-11-25T09:00:00Z", iniciada_em: "2026-11-25T09:30:00Z", finalizada_em: "2026-11-25T10:45:00Z", cancelada: false, estado: "FINALIZADO" as const, historico: [] };
+  assert.equal(temposMinutos(op, new Date("2026-12-30T00:00:00Z")).operacao, 75);
+});
+
+test("QA-01 caso 4: cancelada antes do início não tem tempo operado", () => {
+  const op = { chegada_em: "2026-11-25T09:00:00Z", iniciada_em: null, finalizada_em: null, cancelada: true, estado: "FINALIZADO" as const, historico: [ev("AGUARDANDO_LIBERACAO", "2026-11-25T09:20:00Z")] };
+  assert.equal(temposMinutos(op, agora).operacao, 0);
+});
+
+test("QA-01 caso 5: operação ativa (inclusive cancelada aguardando liberação) segue até agora", () => {
+  const ativa = { chegada_em: "2026-11-25T09:00:00Z", iniciada_em: "2026-11-25T09:30:00Z", finalizada_em: null, cancelada: false, estado: "EM_OPERACAO" as const, historico: [] };
+  assert.equal(temposMinutos(ativa, agora).operacao, 150);
+  const aguardando = { ...ativa, cancelada: true, estado: "AGUARDANDO_LIBERACAO" as const, historico: [ev("AGUARDANDO_LIBERACAO", "2026-11-25T10:00:00Z")] };
+  assert.equal(temposMinutos(aguardando, agora).operacao, 150);
+});
+
 test("ocorrências: das operações, mais graves primeiro e, no empate, as mais antigas", () => {
   const r = adaptarRecursos(recursos());
   const ops = [
@@ -83,8 +126,9 @@ test("painel: contagens do servidor, finalizados vêm do relatório do dia", () 
   assert.equal(d.etapas.every((e) => e.media_minutos === null), true);
 });
 
-test("tempos do relatório mantêm null quando não há amostra", () => {
-  const t = adaptarTempos(relatorio());
-  assert.equal(t.media_espera_minutos, 25.5);
-  assert.equal(t.media_operacao_minutos, null);
+test("tempos do Terminal: sem médias do relatório e sem média por etapa (a API não informa)", () => {
+  const t = adaptarTempos();
+  assert.deepEqual(t, { media_por_etapa_minutos: {} });
+  assert.equal("media_espera_minutos" in t, false);
+  assert.equal("media_operacao_minutos" in t, false);
 });

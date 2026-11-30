@@ -5,9 +5,18 @@ import { useCallback, useEffect, useState } from "react";
 import { gestaoApi, type RelatorioResposta } from "@/api";
 import { mensagemDeErro } from "@/api/erros";
 import { Cartao, CabecalhoCartao, PageHeader } from "@/components/layout/page-header";
+import {
+  BlocoCaminhoesQueMaisEsperaram,
+  BlocoCargasPorCaracteristica,
+  BlocoChegadasPorHora,
+  BlocoMaioresEsperas,
+  BlocoProdutividadePorTipo,
+  BlocoUsoEquipamentos,
+  formatarDuracaoOperada,
+} from "@/components/relatorio/blocos-relatorio";
 import { BotaoAcao } from "@/components/terminal/actions";
 import { CampoTexto, Erro } from "@/components/terminal/campos";
-import { formatarDuracao, ROTULO_TIPO_OCORRENCIA } from "@/lib/terminal";
+import { ROTULO_TIPO_OCORRENCIA } from "@/lib/terminal";
 import type { TipoOcorrencia } from "@/types/terminal";
 
 const dia = (d: Date) => {
@@ -64,7 +73,7 @@ export function RelatorioView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const minutos = (v: number | null) => (v === null ? "—" : formatarDuracao(v));
+  const minutos = (v: number | null) => (v === null ? "—" : formatarDuracaoOperada(v));
   const tipos = Object.entries(dados?.ocorrencias_por_tipo ?? {}).sort((a, b) => b[1] - a[1]);
 
   return (
@@ -95,8 +104,8 @@ export function RelatorioView() {
 
       {dados && (
         <>
-          <section aria-label="Resumo do período" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Indicador rotulo="Liberadas" valor={String(dados.finalizadas)} />
+          <section aria-label="Resumo do período" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <Indicador rotulo="Caminhões atendidos" valor={String(dados.caminhoes_atendidos)} nota="placas distintas" />
             <Indicador rotulo="Concluídas" valor={String(dados.concluidas)} />
             <Indicador rotulo="Canceladas" valor={String(dados.canceladas)} />
             <Indicador rotulo="Interrupções" valor={String(dados.interrupcoes)} />
@@ -108,10 +117,24 @@ export function RelatorioView() {
             <Indicador rotulo="Tempo operado" valor={minutos(dados.tempo_medio_operado_minutos)} nota="média" />
           </section>
 
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-6">
+              <BlocoMaioresEsperas itens={dados.maiores_esperas} />
+              <BlocoCaminhoesQueMaisEsperaram
+                itens={dados.caminhoes_que_mais_esperaram}
+                semMedida={dados.operacoes_sem_espera_medida}
+                semPlaca={dados.operacoes_sem_placa_valida}
+              />
+            </div>
+            <BlocoUsoEquipamentos itens={dados.uso_de_equipamentos} />
+          </div>
+
+          <BlocoProdutividadePorTipo itens={dados.produtividade_por_tipo} />
+
           <Cartao>
             <CabecalhoCartao titulo="Ocorrências por tipo" contagem={`${tipos.reduce((n, [, q]) => n + q, 0)} no período`} />
             {tipos.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-t2">Nenhuma ocorrência nas operações liberadas neste período.</p>
+              <p className="px-5 py-4 text-sm text-t2">Nenhuma ocorrência registrada neste período.</p>
             ) : (
               <ul className="divide-y divide-line">
                 {tipos.map(([tipo, qtd]) => (
@@ -123,6 +146,14 @@ export function RelatorioView() {
               </ul>
             )}
           </Cartao>
+
+          <BlocoCargasPorCaracteristica itens={dados.cargas_por_caracteristica} totalOperacoes={dados.finalizadas} />
+
+          <BlocoChegadasPorHora
+            itens={dados.chegadas_por_hora}
+            horasDePico={dados.horas_de_pico}
+            fusoHorario={dados.fuso_horario}
+          />
         </>
       )}
     </main>

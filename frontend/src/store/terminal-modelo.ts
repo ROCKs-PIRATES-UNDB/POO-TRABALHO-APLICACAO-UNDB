@@ -12,12 +12,12 @@ import {
   reunirOcorrencias,
 } from "@/api/adaptadores";
 import type {
+  FinalizadasNoPeriodoResposta,
   FuncaoFuncionario,
   ItemDaFila,
   OperacaoResposta,
   PainelResposta,
   RecursosResposta,
-  RelatorioResposta,
 } from "@/api/contrato";
 import type { PendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import type { RelatorioTempos } from "@/types/terminal";
@@ -66,7 +66,7 @@ export interface RespostasTerminal {
   painel: PainelResposta;
   fila: ItemDaFila[];
   operacoes: OperacaoResposta[];
-  relatorio: RelatorioResposta;
+  finalizadas: FinalizadasNoPeriodoResposta;
   funcionarios: Terminal["funcionarios"];
   pendenciasFinalizadas: PendenciasFinalizadas;
 }
@@ -98,12 +98,12 @@ export function montarTerminal(r: RespostasTerminal, agora: Date): Terminal {
     }));
 
   return {
-    dashboard: adaptarPainel(r.painel, r.relatorio.finalizadas),
+    dashboard: adaptarPainel(r.painel, r.finalizadas.finalizadas),
     operacoes,
     fila: adaptarFila(r.fila, porId),
     ocorrencias: reunirOcorrencias(operacoes),
     recursos,
-    tempos: adaptarTempos(r.relatorio),
+    tempos: adaptarTempos(),
     compativeis: [],
     entrada,
     funcionarios: r.funcionarios,

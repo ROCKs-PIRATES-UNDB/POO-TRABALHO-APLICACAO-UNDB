@@ -37,14 +37,15 @@ from __future__ import annotations
 
 from collections.abc import Hashable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import CursorResult, collate, select, update
+from sqlalchemy import CursorResult, and_, collate, extract, func, literal, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.application.erros import ConflitoDeConcorrencia, ErroDeUso
+from app.application.repositorios import UsoDeEquipamento
 from app.domain.contexto import instante_utc
 from app.domain.recursos import Doca, Equipamento, Recursos, Vaga
 from app.domain.tipos import EstadoRecurso, TipoRecurso
@@ -346,3 +347,63 @@ class RepositorioDeRecursosSql:
             gravado.operacao_id = ocupante
             gravado.alocacao_id = alocacao.id
         sessao.flush()
+
+    def uso_de_equipamentos(
+        self, de: datetime, ate: datetime, agora: datetime
+    ) -> list[UsoDeEquipamento]:
+        """Soma, no banco, a parte de cada alocação de equipamento que cai em ``[de, ate)``.
+
+        A alocação aberta (``liberada_em IS NULL``) vai até ``agora``. O mesmo equipamento nunca
+        tem duas alocações abertas nem sobrepostas (índice único parcial e encerramento antes de
+        reabrir), então somar os trechos não duplica tempo. ``LEFT JOIN`` mantém os equipamentos
+        sem uso, com zero.
+        """
+        tipo = AlocacaoModelo.alocada_em.type
+        de_, ate_, agora_ = (literal(x, tipo) for x in (de, ate, agora))
+        fim = func.coalesce(AlocacaoModelo.liberada_em, agora_)
+        inicio_no_periodo = func.greatest(AlocacaoModelo.alocada_em, de_)
+        fim_no_periodo = func.least(fim, ate_)
+        # Interseção positiva, ou um instante (início = fim) que cai dentro do período.
+        no_periodo = or_(
+            fim_no_periodo > inicio_no_periodo,
+            and_(
+                fim == AlocacaoModelo.alocada_em,
+                AlocacaoModelo.alocada_em >= de_,
+                AlocacaoModelo.alocada_em < ate_,
+            ),
+        )
+        segundos = func.coalesce(
+            func.sum(func.greatest(extract("epoch", fim_no_periodo - inicio_no_periodo), 0)).filter(
+                AlocacaoModelo.id.is_not(None)
+            ),  # sem alocação o LEFT JOIN traz NULLs
+            0,
+        )
+        consulta = (
+            select(
+                EquipamentoModelo.id,
+                EquipamentoModelo.nome,
+                segundos.label("segundos"),
+                func.count(func.distinct(AlocacaoModelo.operacao_id)).label("operacoes"),
+            )
+            .select_from(EquipamentoModelo)
+            .outerjoin(
+                AlocacaoModelo,
+                and_(AlocacaoModelo.equipamento_id == EquipamentoModelo.id, no_periodo),
+            )
+            .group_by(EquipamentoModelo.id, EquipamentoModelo.nome)
+            .order_by(
+                segundos.desc(),
+                collate(EquipamentoModelo.nome, "C"),
+                EquipamentoModelo.id,
+            )
+        )
+        linhas = self._contexto.sessao.execute(consulta).all()
+        return [
+            UsoDeEquipamento(
+                equipamento_id=id_,
+                nome=nome,
+                tempo_de_uso=timedelta(seconds=float(seg)),
+                operacoes_atendidas=int(n),
+            )
+            for id_, nome, seg, n in linhas
+        ]

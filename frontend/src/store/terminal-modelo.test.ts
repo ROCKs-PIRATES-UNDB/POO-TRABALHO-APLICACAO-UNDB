@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { PendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import { montarContexto } from "@/lib/terminal-contexto";
 import { montarTerminal } from "./terminal-modelo";
-import { itemFila, ocorrencia, operacao, painel, recursos, relatorio } from "../testes/fabrica";
+import { contagemFinalizadas, itemFila, ocorrencia, operacao, painel, recursos } from "../testes/fabrica";
 
 const agora = new Date("2026-11-25T12:00:00Z");
 
@@ -15,7 +15,7 @@ const base = () => ({
     operacao({ ocorrencias: [ocorrencia()] }),
     operacao({ id: "op-3", estado: "AGUARDANDO_ENTRADA", vaga: null, doca: null, equipamento: null, iniciada_em: null, acoes_permitidas: ["yard-entry", "cancel"], caminhao: { id: "c3", placa: "QWE4R56", transportadora: { id: "t", nome: "T" } } }),
   ],
-  relatorio: relatorio(),
+  finalizadas: contagemFinalizadas(),
   funcionarios: [{ id: "u-1", nome: "Marina", funcao: "RECEPCAO" as const }],
   pendenciasFinalizadas: { situacao: "ok", quantidade: 0, parcial: false } as PendenciasFinalizadas,
 });

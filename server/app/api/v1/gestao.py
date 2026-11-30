@@ -21,10 +21,12 @@ from app.api.v1.deps import (
     get_alterar_manutencao,
     get_registrar_ocorrencia,
     get_resolver_ocorrencia,
+    get_settings,
     usuario_autenticado,
 )
 from app.api.v1.esquemas_gestao import (
     AreaResposta,
+    FinalizadasNoPeriodoResposta,
     InterdicaoEntrada,
     ItemDaFila,
     ManutencaoEntrada,
@@ -35,6 +37,7 @@ from app.api.v1.esquemas_gestao import (
     RecursosResposta,
     RelatorioResposta,
     area_resposta,
+    finalizadas_no_periodo_resposta,
     item_da_fila,
     ocorrencias_resposta,
     operacao_resumo,
@@ -54,12 +57,14 @@ from app.application.casos_de_uso import (
     ListarOperacoes,
     ListarRecursos,
     ObterFila,
+    ObterFinalizadasNoPeriodo,
     ObterPainel,
     ObterRelatorio,
     RegistrarOcorrencia,
     ResolverOcorrencia,
 )
 from app.application.repositorios import FiltroDeOcorrencias
+from app.core.config import Settings
 from app.domain.cadastro import normalizar_placa
 from app.domain.tipos import (
     EstadoCaminhao,
@@ -220,7 +225,24 @@ def painel(fabrica: Fabrica, relogio: RelogioDaApi) -> PainelResposta:
 )
 def relatorio(
     fabrica: Fabrica,
+    relogio: RelogioDaApi,
+    settings: Annotated[Settings, Depends(get_settings)],
     de: Annotated[datetime, Query(description="Início (com fuso), inclusivo")],
     ate: Annotated[datetime, Query(description="Fim (com fuso), exclusivo")],
 ) -> RelatorioResposta:
-    return relatorio_resposta(ObterRelatorio(fabrica).executar(de, ate))
+    return relatorio_resposta(
+        ObterRelatorio(fabrica, relogio, settings.terminal_tz).executar(de, ate)
+    )
+
+
+@router.get(
+    "/reports/finalized-count",
+    response_model=FinalizadasNoPeriodoResposta,
+    summary="Contagem de operações liberadas em [de, ate): só o total, sem o relatório completo",
+)
+def contagem_de_finalizadas(
+    fabrica: Fabrica,
+    de: Annotated[datetime, Query(description="Início (com fuso), inclusivo")],
+    ate: Annotated[datetime, Query(description="Fim (com fuso), exclusivo")],
+) -> FinalizadasNoPeriodoResposta:
+    return finalizadas_no_periodo_resposta(ObterFinalizadasNoPeriodo(fabrica).executar(de, ate))

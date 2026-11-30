@@ -1,30 +1,14 @@
 /**
  * Lê da API tudo o que as telas precisam e devolve as respostas brutas. É a única função que
- * orquestra as leituras (listas + detalhes); nenhum componente faz consulta própria.
+ * orquestra as leituras; nenhum componente faz consulta própria.
  *
- * Limitação do contrato (ver docs/integracao-api.md): `/operations` devolve só o resumo; os
- * detalhes (histórico, ocorrências, recursos da viagem) exigem `GET /operations/{id}` por
- * operação ativa. As chamadas são feitas em paralelo, com limite de concorrência.
+ * O detalhe das operações ativas (histórico, ocorrências, recursos da viagem) vem de UMA chamada,
+ * `GET /operations/active-details` (ver docs/integracao-api.md), e não de um `GET /operations/{id}`
+ * por operação.
  */
 import { gestaoApi, operacoesApi, recursosApi, funcionariosApi, type UsuarioResposta } from "@/api";
-import type { OperacaoResposta } from "@/api/contrato";
 import { lerPendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import type { RespostasTerminal } from "./terminal-modelo";
-
-const CONCORRENCIA = 6;
-
-async function emLotes<T, R>(itens: readonly T[], fn: (item: T) => Promise<R>): Promise<R[]> {
-  const saida: R[] = new Array(itens.length);
-  let proximo = 0;
-  const trabalhadores = Array.from({ length: Math.min(CONCORRENCIA, itens.length) }, async () => {
-    while (proximo < itens.length) {
-      const i = proximo++;
-      saida[i] = await fn(itens[i]);
-    }
-  });
-  await Promise.all(trabalhadores);
-  return saida;
-}
 
 /** Início do dia no fuso do navegador até daqui a um minuto: o "hoje" do painel. */
 export function periodoDeHoje(agora: Date): { de: string; ate: string } {
@@ -37,22 +21,21 @@ export async function carregarRespostas(usuario: Pick<UsuarioResposta, "id" | "n
   const { de, ate } = periodoDeHoje(new Date());
   const administra = usuario.permissoes.includes("gerenciar_funcionarios");
 
-  const [recursos, painel, fila, resumos, relatorio, lista, pendenciasFinalizadas] = await Promise.all([
+  const [recursos, painel, fila, operacoes, finalizadas, lista, pendenciasFinalizadas] = await Promise.all([
     recursosApi.listarRecursos(),
     gestaoApi.consultarPainel(),
     gestaoApi.consultarFila(),
-    operacoesApi.listarOperacoes(),
-    gestaoApi.consultarRelatorio(de, ate),
+    operacoesApi.listarDetalhesDasOperacoesAtivas(),
+    // Só a contagem de liberadas do dia: o relatório completo (RF09) é da página Relatórios.
+    gestaoApi.consultarFinalizadas(de, ate),
     administra ? funcionariosApi.listarFuncionarios() : Promise.resolve(null),
     // Nunca rejeita: se esta consulta falhar, só o indicador secundário fica "indisponível".
     lerPendenciasFinalizadas((c) => gestaoApi.listarOcorrencias(c)),
   ]);
 
-  const operacoes: OperacaoResposta[] = await emLotes(resumos, (r) => operacoesApi.consultarOperacao(r.id));
-
   const funcionarios = lista
     ? lista.map((f) => ({ id: f.id, nome: f.nome, funcao: f.funcao }))
     : [{ id: usuario.id, nome: usuario.nome, funcao: usuario.funcao }];
 
-  return { recursos, painel, fila, operacoes, relatorio, funcionarios, pendenciasFinalizadas };
+  return { recursos, painel, fila, operacoes, finalizadas, funcionarios, pendenciasFinalizadas };
 }

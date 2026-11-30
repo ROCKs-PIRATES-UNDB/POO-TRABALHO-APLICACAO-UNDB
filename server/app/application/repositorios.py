@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -123,6 +123,20 @@ class RepositorioDeCredenciais(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class UsoDeEquipamento:
+    """Uso de UM equipamento dentro de um período (agregado das alocações; só leitura).
+
+    ``tempo_de_uso`` soma a parte de cada alocação que cai no período; ``operacoes_atendidas``
+    conta operações distintas (uma operação interrompida e retomada vale uma só).
+    """
+
+    equipamento_id: UUID
+    nome: str
+    tempo_de_uso: timedelta
+    operacoes_atendidas: int
+
+
 class RepositorioDeRecursos(Protocol):
     def carregar(self, *, bloquear: bool = False) -> Recursos:
         """Todos os recursos do terminal, com a ocupação reconstruída das alocações abertas.
@@ -136,6 +150,17 @@ class RepositorioDeRecursos(Protocol):
     def salvar(self, recursos: Recursos, instante: datetime) -> None:
         """Grava o que mudou desde a leitura: recursos novos, alocações abertas e encerradas
         (com ``instante``), manutenção e interdição. Nada é apagado."""
+        ...
+
+    def uso_de_equipamentos(
+        self, de: datetime, ate: datetime, agora: datetime
+    ) -> list[UsoDeEquipamento]:
+        """Uso de TODOS os equipamentos (inclusive os sem uso) no período ``[de, ate)``.
+
+        Cada alocação conta pela interseção com o período; a que ainda está aberta vai até
+        ``agora`` (e nunca além de ``ate``). Alocação cujo início e fim coincidem conta como uma
+        operação atendida, com tempo zero, se esse instante cai no período. Ordem: mais tempo de
+        uso primeiro (empate por nome e id). Só leitura: não rastreia nem trava nada."""
         ...
 
 
@@ -181,6 +206,34 @@ class PaginaDeOcorrencias:
     resolvidas: int
 
 
+@dataclass(frozen=True)
+class OperacaoAnterior:
+    """Uma operação já liberada (``FINALIZADO``) de uma placa, só com o que a lista precisa.
+
+    ``liberada_em`` é o instante do evento que levou a ``FINALIZADO`` (o mesmo critério do
+    relatório). ``iniciada_em`` é o PRIMEIRO início: ``None`` se a operação nunca iniciou
+    (cancelada antes de começar).
+    """
+
+    operacao_id: UUID
+    placa: str
+    transportadora: str
+    tipo: TipoOperacao
+    chegada_em: datetime
+    iniciada_em: datetime | None
+    liberada_em: datetime | None
+    cancelada: bool
+    motivo_cancelamento: str | None
+
+
+@dataclass(frozen=True)
+class PaginaDeOperacoesAnteriores:
+    """``itens`` é a página pedida; ``total`` vale para todas as operações anteriores da placa."""
+
+    itens: list[OperacaoAnterior]
+    total: int
+
+
 class RepositorioDeOperacoes(Protocol):
     def obter(self, id_: UUID, *, bloquear: bool = False) -> Operacao:
         """Levanta ``NaoEncontrado`` se não existir."""
@@ -194,12 +247,50 @@ class RepositorioDeOperacoes(Protocol):
         """Por chegada mais antiga e, em empate, por id."""
         ...
 
+    def listar_por_chegada(self, de: datetime, ate: datetime) -> list[Operacao]:
+        """Operações que chegaram em ``[de, ate)`` (``chegada_em``), em QUALQUER estado.
+
+        Por chegada mais antiga e, em empate, por id; cada agregado vem com seu histórico, em
+        poucas consultas (sem N+1)."""
+        ...
+
     def listar_ocorrencias(
         self, filtro: FiltroDeOcorrencias, *, limite: int, deslocamento: int = 0
     ) -> PaginaDeOcorrencias:
         """Ocorrências de TODAS as operações, qualquer que seja o estado delas (inclusive
         ``FINALIZADO``). Abertas primeiro; dentro de cada grupo, as mais recentes primeiro
         (empate por id). Só leitura: não rastreia nem trava nada."""
+        ...
+
+    def contar_liberadas(self, de: datetime, ate: datetime) -> int:
+        """Operações ``FINALIZADO`` (concluídas ou canceladas) cuja liberação, o último evento do
+        histórico que levou a ``FINALIZADO`` (a mesma de ``liberada_em()``), está em ``[de, ate)``:
+        limite inicial inclusivo, final exclusivo. Só o número, em uma agregação no banco; sem
+        carregar agregados. Só leitura: não rastreia nem trava nada."""
+        ...
+
+    def contar_ocorrencias_por_tipo(self, de: datetime, ate: datetime) -> dict[TipoOcorrencia, int]:
+        """Ocorrências CRIADAS em ``[de, ate)`` (``criada_em``), por tipo, de TODAS as operações,
+        qualquer que seja o estado delas (ativas, finalizadas ou canceladas) e da própria
+        ocorrência (abertas ou resolvidas). Só os tipos com ocorrência aparecem. Agregação no
+        banco; só leitura: não rastreia nem trava nada."""
+        ...
+
+    def contar_chegadas_por_hora(self, de: datetime, ate: datetime, fuso: str) -> dict[int, int]:
+        """Chegadas (``chegada_em`` em ``[de, ate)``) por hora do dia (0-23) no fuso IANA ``fuso``.
+
+        Conta uma por operação, de TODAS as operações (qualquer estado, inclusive canceladas), e só
+        pela chegada: início, término e liberação não entram. A conversão para o fuso acontece UMA
+        vez, no banco (``chegada_em`` é ``timestamptz``); só as horas com chegada aparecem. Só
+        leitura: não rastreia nem trava nada."""
+        ...
+
+    def listar_anteriores_da_placa(
+        self, placa: str, *, limite: int, deslocamento: int = 0
+    ) -> PaginaDeOperacoesAnteriores:
+        """Operações ``FINALIZADO`` (concluídas ou canceladas) da placa, igualdade EXATA (``placa``
+        já normalizada). Mais recentemente liberadas primeiro (empate por id). Filtra, ordena e
+        pagina no banco, sem carregar o agregado. Só leitura: não rastreia nem trava nada."""
         ...
 
     def adicionar(self, operacao: Operacao) -> None:

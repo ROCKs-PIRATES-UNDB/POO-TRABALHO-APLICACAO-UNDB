@@ -53,17 +53,7 @@ O front consome a API real do back-end (`server/`, FastAPI + PostgreSQL), com lo
 
 ## 🖥️ Telas
 
-| # | Tela | Rota | Pasta |
-|---|---|---|---|
-| 1 | Painel do terminal (caminhões no terminal, em operação, aguardando, em inspeção, finalizados hoje) | `/dashboard` | `app/dashboard` |
-| 2 | Pátio (vagas livres, ocupadas ou em manutenção) | `/patio` | `app/patio` |
-| 3 | Docas (carga, descarga ou livre) | `/docas` | `app/docas` |
-| 4 | Equipamentos (ocupado, disponível ou em manutenção) | `/equipamentos` | `app/equipamentos` |
-| 5 | Fila de atendimento | `/fila` | `app/fila` |
-| 6 | Registro de chegada | `/caminhoes/nova-entrada` | `app/caminhoes/nova-entrada` |
-| 7 | Histórico do caminhão (linha do tempo) | `/caminhoes/[id]` | `app/caminhoes/[id]` |
-| 8 | Ocorrências | `/ocorrencias` | `app/ocorrencias` |
-| 9 | Relatórios | `/relatorios` | `app/relatorios` |
+O planejamento inicial previa nove telas, entre elas Docas, Equipamentos, Registro de chegada e Histórico do caminhão como páginas próprias. No escopo atual essas funções ficam dentro das telas operacionais abaixo (ver "Onde encontrar cada função").
 
 ### Estado atual
 
@@ -79,9 +69,26 @@ Todas as telas consomem a API real (`/api/v1`). O acesso exige login; a interfac
 | Relatórios por período | `/relatorios` | todos |
 | Funcionários | `/funcionarios` | administrador |
 
+**Navegação (menu lateral).** Os itens aparecem agrupados nesta ordem; um grupo sem item permitido ao usuário não é exibido.
+
+| Grupo | Itens |
+|---|---|
+| OPERAÇÃO | Painel, Fila, Pátio e docas |
+| REGISTROS | Ocorrências, Relatórios |
+| ADMINISTRAÇÃO | Funcionários (só quem tem `gerenciar_funcionarios`) |
+
 - Selecionar um item abre o painel contextual (a seleção fica na URL); `Esc` fecha.
 - Chegada, documentação, inspeção, entrada, prévia de alocação, início/retomada, interrupção, cancelamento, finalização, liberação, ocorrências, manutenção e interdição executam no back-end e atualizam os dados em seguida.
 - Os dados são relidos a cada 30 s e após cada ação; se o servidor ficar indisponível, a tela mantém os últimos dados e avisa que estão desatualizados.
+
+### Onde encontrar cada função
+
+- **Equipamentos e docas:** em Pátio e docas (`/patio`), nas seções de recursos, com estado e manutenção.
+- **Caminhões:** pela Fila (`/fila`). A busca por placa fica na barra superior; com a placa completa, a seção "Operações anteriores" mostra o histórico das operações já liberadas ou canceladas.
+- **Registro de chegada:** botão "Registrar chegada" na barra superior, visível para quem tem a permissão de registrar chegada.
+- **Login (`/login`):** tela de acesso, fora do menu de navegação.
+
+Não existem telas independentes de Equipamentos, Docas ou Caminhões/Frota no escopo atual. Pastas vazias com `.gitkeep` em `src/app/` (fora de `(terminal)`) não têm `page.tsx` e não geram rota.
 
 Camadas: `api/` (cliente HTTP, sessão, erros, serviços por endpoint, tipos gerados do OpenAPI) → `store/` (leitura do servidor, ações) → `auth/` (sessão e permissões) → `lib/` (rótulos e formatação, sem regra de negócio) → componentes.
 
@@ -96,22 +103,24 @@ frontend/
 ├── tests-integracao/        ← testes contra o back-end real
 ├── public/                  ← arquivos estáticos
 └── src/
-    ├── app/                 ← telas (cada pasta vira uma rota)
+    ├── app/                 ← rotas (cada pasta com `page.tsx` vira uma rota)
     │   ├── layout.tsx
-    │   ├── page.tsx
-    │   ├── dashboard/
-    │   ├── patio/
-    │   ├── docas/
-    │   ├── equipamentos/
-    │   ├── fila/
-    │   ├── ocorrencias/
-    │   ├── relatorios/
-    │   └── caminhoes/
-    │       ├── [id]/        ← histórico do caminhão
-    │       └── nova-entrada/
+    │   ├── page.tsx         ← redireciona para /dashboard
+    │   ├── login/
+    │   └── (terminal)/      ← rotas operacionais protegidas (exigem login)
+    │       ├── layout.tsx
+    │       ├── dashboard/
+    │       ├── fila/
+    │       ├── patio/
+    │       ├── ocorrencias/
+    │       ├── relatorios/
+    │       └── funcionarios/
     ├── components/
     │   ├── ui/              ← componentes base (shadcn/ui)
-    │   └── layout/          ← sidebar, header
+    │   ├── layout/          ← menu lateral, barra superior
+    │   ├── views/           ← conteúdo de cada tela
+    │   ├── terminal/        ← painéis, formulários e ações da operação
+    │   └── relatorio/       ← blocos do relatório
     ├── api/                 ← cliente HTTP, sessão, serviços e tipos do contrato
     ├── auth/                ← sessão, rota protegida e permissões
     ├── store/               ← dados do servidor e ações

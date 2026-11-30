@@ -13,15 +13,22 @@ from app.application.casos_de_uso.autorizar_entrada import (
     AutorizarEntrada,
     ComandoAutorizarEntrada,
 )
-from app.application.casos_de_uso.consultar_operacao import ConsultarOperacao
+from app.application.casos_de_uso.consultar_operacao import (
+    ConsultarOperacao,
+    ListarDetalhesDasOperacoesAtivas,
+)
 from app.application.casos_de_uso.consultas import (
+    FinalizadasNoPeriodo,
     ListarOcorrencias,
     ListarOperacoes,
+    ListarOperacoesAnteriores,
     ListarRecursos,
     ObterFila,
+    ObterFinalizadasNoPeriodo,
     ObterPainel,
     ObterRelatorio,
     Painel,
+    ProdutividadePorTipo,
     Relatorio,
     ResumoDeRecursos,
 )
@@ -72,12 +79,16 @@ __all__ = [
     "ComandoManutencao",
     "ComandoRegistrarOcorrencia",
     "ComandoResolverOcorrencia",
+    "FinalizadasNoPeriodo",
     "ListarOcorrencias",
     "ListarOperacoes",
+    "ListarOperacoesAnteriores",
     "ListarRecursos",
     "ObterFila",
+    "ObterFinalizadasNoPeriodo",
     "ObterPainel",
     "ObterRelatorio",
+    "ProdutividadePorTipo",
     "Painel",
     "RegistrarOcorrencia",
     "Relatorio",
@@ -99,6 +110,7 @@ __all__ = [
     "ComandoRegistrarInspecao",
     "ComandoValidarDocumentacao",
     "ConsultarOperacao",
+    "ListarDetalhesDasOperacoesAtivas",
     "DadosDoMotorista",
     "RegistrarChegada",
     "RegistrarInspecao",

@@ -41,7 +41,6 @@ Todos os 30 endpoints do OpenAPI têm função em `src/api/servicos/`. Consumido
 
 O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—".
 
-- **Detalhe em lote**: `/operations` devolve só o resumo; o detalhe exige `GET /operations/{id}` por operação ativa (N+1, concorrência 6). Um endpoint em lote ou o detalhe embutido reduziria o tráfego.
 - **Ocorrências globais**: resolvido na Etapa 6.2 com `GET /occurrences` (ver "Ocorrências globais" abaixo). Limites remanescentes: o recurso afetado vem só por tipo (sem o código) e não há nome do responsável pela resolução, só o id.
 - **Docas compatíveis** para uma operação (a seleção de vaga na entrada lista todas; o servidor valida e responde 409).
 - **Motivo de espera**, **restrição de doca**, **previsão de fim de manutenção**, **título e métrica de ocorrência**, **operações afetadas**, **duração estimada**, **média por etapa** e **tipos compatíveis por equipamento**.
@@ -59,6 +58,26 @@ O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—
 - Após resolver, a lista é relida sem recarregar a página; na aba Abertas o painel fecha, nas demais o item continua à vista já resolvido. Conflito (409, outra pessoa resolveu antes) vira aviso de erro e a lista é relida.
 - Paginação: 50 por vez, "Mostrar mais" até esgotar o `total`. Relê a lista a cada atualização do painel (30 s) e após ações.
 - Estados tratados: carregando, vazio, filtro sem resultado, erro de comunicação com "Tentar novamente", erro ao resolver, sucesso, sem permissão.
+
+## Finalizadas do dia no Painel (leitura leve)
+
+- O Painel só precisa do total de operações liberadas hoje (`finalizados_hoje`). `store/carregar-terminal.ts` o lê em `GET /reports/finalized-count?de=&ate=` (`gestaoApi.consultarFinalizadas`), que devolve `{ de, ate, finalizadas }` com o mesmo `finalizadas` do relatório para o mesmo período, sem calcular os demais indicadores. O carregamento inicial, o ciclo de 30 s e a releitura após ações usam essa consulta; o Terminal não chama `/reports/summary`.
+- A página `/relatorios` continua em `GET /reports/summary` (`gestaoApi.consultarRelatorio`) com os 10 indicadores. As médias do relatório não alimentam mais o modelo do Terminal (`tempos` só tem `media_por_etapa_minutos`, sempre vazio: a API não informa média por etapa).
+
+## Detalhe das operações ativas no Terminal (leitura em lote)
+
+O Terminal precisa do detalhe de cada operação ativa (histórico, ocorrências, inspeções, carga, motorista, vaga/doca/equipamento da viagem). Há três leituras de operação, cada uma com um papel:
+
+| Leitura | Endpoint | O que traz | Quem usa |
+|---|---|---|---|
+| Resumo | `GET /operations` (`operacoesApi.listarOperacoes`) | `OperacaoResumo`: placa, transportadora, motorista (nome), tipo, características, estado, chegada, **contagem** de ocorrências abertas, ações permitidas | Disponível no serviço; o carregamento do Terminal **não** o usa mais |
+| Detalhe individual | `GET /operations/{id}` (`operacoesApi.consultarOperacao`) | `OperacaoResposta` completa de UMA operação | Consultas específicas, como abrir uma operação anterior (`painel-operacao-anterior.tsx`), e as ações |
+| Detalhe em lote | `GET /operations/active-details` (`operacoesApi.listarDetalhesDasOperacoesAtivas`) | `OperacaoResposta[]`: o mesmo detalhe individual, de TODAS as operações ativas, em uma consulta | `store/carregar-terminal.ts`, a única fonte de `operacoes` do Terminal |
+
+- As operações "ativas" e a ordem (chegada mais antiga primeiro) são as de `GET /operations`; cada item do lote é idêntico ao de `GET /operations/{id}` (o back-end tem testes de paridade). Lista vazia quando não há ativas. Qualquer usuário autenticado lê; não há regra por função.
+- Antes, o carregamento fazia `GET /operations` e depois um `GET /operations/{id}` por operação ativa (N+1, concorrência 6), a cada ciclo. Agora são 6 leituras paralelas por ciclo, **independentes do número de operações**: recursos, painel, fila, lote de detalhes, contagem de finalizadas e ocorrências abertas (mais `GET /employees` para o administrador).
+- Os ciclos continuam os mesmos: carga inicial, a cada 30 s com a aba visível, ao voltar para a aba e após cada ação (releitura forçada). Leituras simultâneas sem `forcar` compartilham a leitura em andamento. Todas as telas leem a mesma fotografia (`terminal-dados.ts`); navegar entre elas não consulta a API.
+- Erro no lote segue o fluxo de qualquer leitura: o carregamento rejeita com `ErroApi` e a fotografia mantém os últimos dados com o aviso de desatualizados.
 
 ## Pendências de operações finalizadas no Painel
 

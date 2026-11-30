@@ -514,6 +514,22 @@ describe("integração Front ↔ API real", () => {
       await operacoesApi.cancelarOperacao(c.id, { motivo: "teste" });
     });
 
+    test("detalhe em lote: cada operação ativa é idêntica ao GET /operations/{id}, na ordem e no conjunto de GET /operations", async () => {
+      como("recepcao");
+      const c = await chegada();
+      como("admin");
+      const lote = await operacoesApi.listarDetalhesDasOperacoesAtivas();
+      const resumo = await operacoesApi.listarOperacoes();
+      assert.deepEqual(lote.map((o) => o.id), resumo.map((o) => o.id), "mesmas operações ativas, mesma ordem");
+      assert.ok(lote.some((o) => o.id === c.id), "a operação recém-criada está no lote");
+      assert.ok(lote.every((o) => o.estado !== "FINALIZADO"), "nenhuma operação finalizada no lote");
+      for (const item of lote) {
+        assert.deepEqual(item, await operacoesApi.consultarOperacao(item.id), `paridade do detalhe ${item.id}`);
+      }
+      como("supervisor");
+      await operacoesApi.cancelarOperacao(c.id, { motivo: "teste" });
+    });
+
     test("quem não administra enxerga só a si mesmo na lista de funcionários (sem 403 na leitura)", async () => {
       const usuario = como("recepcao");
       const r = await carregarRespostas(usuario);

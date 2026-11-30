@@ -1,6 +1,7 @@
 import { api } from "../cliente";
 import type {
   EstadoOcorrencia,
+  FinalizadasNoPeriodoResposta,
   ItemDaFila,
   OcorrenciasResposta,
   PainelResposta,
@@ -16,6 +17,14 @@ export const consultarPainel = () => api.get<PainelResposta>("/dashboard");
 /** Período `[de, ate)` com fuso (ISO 8601), no máximo 366 dias. */
 export const consultarRelatorio = (de: string, ate: string) =>
   api.get<RelatorioResposta>("/reports/summary", { consulta: { de, ate } });
+
+/**
+ * Só o total de operações liberadas em `[de, ate)` (mesmo `finalizadas` do relatório), sem os
+ * demais indicadores. Para leituras frequentes, como a atualização do Terminal; a página
+ * Relatórios segue usando `consultarRelatorio`.
+ */
+export const consultarFinalizadas = (de: string, ate: string) =>
+  api.get<FinalizadasNoPeriodoResposta>("/reports/finalized-count", { consulta: { de, ate } });
 
 export interface ConsultaDeOcorrencias {
   estado?: EstadoOcorrencia;

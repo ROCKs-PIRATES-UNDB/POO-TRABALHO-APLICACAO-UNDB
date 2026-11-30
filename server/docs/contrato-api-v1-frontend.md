@@ -67,13 +67,16 @@ em `permissoes`; ela só é conferida pelo servidor.
 | `POST /operations/{id}/occurrences` | todas | ocorrência avulsa (201) |
 | `POST /operations/{id}/occurrences/{oid}/resolve` | supervisão+ | |
 | `GET /operations?estado=...` | todas | ativas por padrão; `estado` repetível |
+| `GET /operations/active-details` | todas | o **detalhe completo** (`OperacaoResposta`, o mesmo de `GET /operations/{id}`) de TODAS as operações ativas, em uma só consulta; lista vazia quando não há ativas. As ativas e a ordem (chegada mais antiga primeiro) são as de `GET /operations`; cada item é idêntico ao detalhe individual. Evita um `GET /operations/{id}` por operação (ex.: carregamento do Terminal). `GET /operations` (resumo) e `GET /operations/{id}` continuam como estão |
+| `GET /operations/history?placa=&limite=&deslocamento=` | todas | operações **anteriores** (`FINALIZADO`: concluídas ou canceladas) de UMA placa, igualdade exata após normalizar (placa inválida = 422); mais recentemente liberadas primeiro; `limite` 1–100 (padrão 20); resposta `{itens, total, limite, deslocamento}`. `espera_minutos` = primeiro início − chegada (`null` se nunca iniciou); `cancelada` + `motivo_cancelamento` dão o resultado. O detalhe de qualquer uma abre em `GET /operations/{id}` |
 | `GET /occurrences` | todas | **E6.2** · ocorrências de **qualquer** operação (inclusive `FINALIZADO`); ver seção 5.1 |
 | `GET /resources` | todas | áreas, vagas, docas, equipamentos com estado e `operacao_id` |
 | `PUT /resources/{vaga|doca|equipment}/{id}/maintenance` | supervisão+ | `{em_manutencao}` |
 | `PUT /areas/{id}/interdiction` | supervisão+ | `{interditada, motivo?}` |
 | `GET /queue` | todas | fila ordenada com `fatores` (explicação da pontuação) |
 | `GET /dashboard` | todas | contagens por estado, recursos, ocorrências abertas |
-| `GET /reports/summary?de=&ate=` | todas | período `[de, ate)` com fuso, no máximo 366 dias |
+| `GET /reports/summary?de=&ate=` | todas | período `[de, ate)` com fuso, no máximo 366 dias. Além das médias, devolve `maiores_esperas` (até 10 operações liberadas no período, por espera da chegada ao PRIMEIRO início; empate: chegada mais antiga; não inclui esperas pós-interrupção) e `uso_de_equipamentos` (todos os equipamentos, por minutos de alocação sobrepostos a `[de, ate)`, independente da liberação; alocação aberta conta até agora, limitada a `ate`; `operacoes_atendidas` = operações distintas) |
+| `GET /reports/finalized-count?de=&ate=` | todas | só `{de, ate, finalizadas}`: o MESMO `finalizadas` de `/reports/summary` (operações `FINALIZADO` com a liberação em `[de, ate)`, concluídas e canceladas), por uma contagem no banco, sem calcular os demais indicadores. Mesmas regras de período do relatório (fuso obrigatório, fim depois do início, no máximo 366 dias). Feito para leituras frequentes que só precisam desse total (ex.: atualização periódica do Terminal) |
 | `/employees` (lista, cria, consulta, PATCH, `/access`, `/reset-password`) | ADMINISTRADOR | |
 
 Valores de enumeração são os do domínio: `tipo` da operação e `habilitacoes` em minúsculas
