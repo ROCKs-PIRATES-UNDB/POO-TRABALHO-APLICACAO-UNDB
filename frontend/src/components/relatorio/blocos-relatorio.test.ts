@@ -56,7 +56,13 @@ describe("BlocoCaminhoesQueMaisEsperaram", () => {
   it("mostra título, placa, total, operações e maior espera", () => {
     const out = html(createElement(BlocoCaminhoesQueMaisEsperaram, { itens: [caminhao()] }));
     assert.match(out, /Caminhões que mais esperaram/);
-    assert.match(out, /Cada placa\s+aparece uma só vez/);
+    assert.match(out, /Soma, por placa, a espera das operações que chegaram no período/);
+    assert.match(out, /Para operações ainda não iniciadas, o tempo é\s+contado até agora/);
+    assert.match(out, /para canceladas antes do início, até o cancelamento/);
+    assert.match(out, /Cada placa aparece uma única vez/);
+    // não herda a descrição do ranking por operação
+    assert.doesNotMatch(out, /Considera operações finalizadas e liberadas/);
+    assert.doesNotMatch(out, /não entram neste ranking/);
     assert.match(out, /ABC1D23/);
     assert.match(out, />1 h 35 min</); // total: 95 min
     assert.match(out, /2 operações · maior espera 1 h</);
@@ -105,6 +111,12 @@ describe("BlocoMaioresEsperas", () => {
     const out = html(createElement(BlocoMaioresEsperas, { itens: [espera()] }));
     assert.match(out, /Operações com maior espera até início/);
     assert.match(out, /a mesma\s+placa pode aparecer mais de uma vez/);
+    assert.match(out, /Considera operações finalizadas e liberadas que chegaram a iniciar/);
+    assert.match(out, /Operações que ainda estão aguardando o início não entram neste ranking/);
+    // não herda a descrição do ranking por caminhão
+    assert.doesNotMatch(out, /contado até agora/);
+    assert.doesNotMatch(out, /até o cancelamento/);
+    assert.doesNotMatch(out, /Cada placa aparece uma única vez/);
     assert.match(out, /ABC1D23/);
     assert.match(out, /Rota Sul/);
     assert.match(out, /25\/11,? 10:30/);

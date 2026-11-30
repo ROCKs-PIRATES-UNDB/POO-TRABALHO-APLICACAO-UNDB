@@ -71,7 +71,8 @@ export function BlocoMaioresEsperas({ itens }: { itens: EsperaOperacaoResposta[]
       <CabecalhoCartao titulo="Operações com maior espera até início" contagem={itens.length ? `${itens.length} no ranking` : undefined} />
       <p className="border-b border-line px-5 py-3 text-xs text-t3">
         Tempo entre a chegada ao terminal e o primeiro início da operação. Cada linha representa uma operação; a mesma
-        placa pode aparecer mais de uma vez.
+        placa pode aparecer mais de uma vez. Considera operações finalizadas e liberadas que chegaram a iniciar.
+        Operações que ainda estão aguardando o início não entram neste ranking.
       </p>
       {itens.length === 0 ? (
         <p className="px-5 py-4 text-sm text-t2">Nenhuma operação com espera até o início neste período.</p>
@@ -128,8 +129,8 @@ export function BlocoCaminhoesQueMaisEsperaram({
     <Cartao>
       <CabecalhoCartao titulo="Caminhões que mais esperaram" contagem={itens.length ? `${itens.length} no ranking` : undefined} />
       <p className="border-b border-line px-5 py-3 text-xs text-t3">
-        Soma da espera de cada caminhão (chegada até o primeiro início) nas operações que chegaram no período. Cada placa
-        aparece uma só vez.
+        Soma, por placa, a espera das operações que chegaram no período. Para operações ainda não iniciadas, o tempo é
+        contado até agora; para canceladas antes do início, até o cancelamento. Cada placa aparece uma única vez.
       </p>
       {itens.length === 0 ? (
         <p className="px-5 py-4 text-sm text-t2">Nenhum caminhão com espera medida neste período.</p>
