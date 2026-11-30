@@ -137,6 +137,37 @@ class ConsultarMotoristaPorDocumento:
             return uow.motoristas.buscar_por_documento(documento)
 
 
+class ListarDescricoesDeCarga:
+    """Até ``LIMITE`` descrições de carga já usadas, para sugerir no campo "Descrição da carga" do
+    registro da chegada. Só leitura; ajuda de preenchimento, nunca restrição.
+
+    Agrupa as descrições ignorando caixa e espaços (pontas e repetidos), da mais frequente para a
+    menos, recência no empate, e devolve a grafia ORIGINAL mais recente de cada grupo. Operações
+    canceladas não contam e descrições com mais de ``COMPRIMENTO_MAXIMO`` caracteres (o limite do
+    campo no formulário) ficam de fora. A agregação e o limite são do banco. Quem consulta precisa
+    poder registrar chegadas (``REGISTRAR_CHEGADA``); a conferência vem antes de qualquer leitura.
+    """
+
+    LIMITE = 50
+    COMPRIMENTO_MAXIMO = 120
+
+    def __init__(
+        self,
+        fabrica: FabricaDeUnidadeDeTrabalho,
+        politica: PoliticaDeFuncoes = POLITICA_VIGENTE,
+    ) -> None:
+        self._fabrica = fabrica
+        self._politica = politica
+
+    def executar(self, *, responsavel_id: UUID) -> list[str]:
+        with self._fabrica() as uow:  # sem commit: nada é gravado
+            responsavel = uow.funcionarios.obter(responsavel_id)
+            self._politica.verificar(REGISTRAR_CHEGADA, responsavel)
+            return uow.operacoes.listar_descricoes_de_carga(
+                limite=self.LIMITE, comprimento_maximo=self.COMPRIMENTO_MAXIMO
+            )
+
+
 class ListarTransportadorasDoMotorista:
     """Até ``LIMITE`` transportadoras que o motorista (pelo ``id``) já usou, para sugerir no campo
     Transportadora do registro da chegada. Só leitura; ajuda de preenchimento, nunca restrição.

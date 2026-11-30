@@ -97,6 +97,10 @@ export interface ChegadasPorHoraResposta {
   hora: number;
 }
 
+export interface DescricoesDeCargaResposta {
+  descricoes: string[];
+}
+
 export interface DocaResposta {
   area_id: string;
   area_nome: string;

@@ -32,6 +32,7 @@ from app.application.casos_de_uso import (
     IniciarOperacao,
     InterromperOperacao,
     LiberarCaminhao,
+    ListarDescricoesDeCarga,
     ListarDetalhesDasOperacoesAtivas,
     ListarOperacoesAnteriores,
     ListarTransportadorasDoMotorista,
@@ -139,6 +140,10 @@ def get_listar_operacoes_anteriores(fabrica: Fabrica) -> ListarOperacoesAnterior
 
 def get_consultar_motorista_por_documento(fabrica: Fabrica) -> ConsultarMotoristaPorDocumento:
     return ConsultarMotoristaPorDocumento(fabrica)
+
+
+def get_listar_descricoes_de_carga(fabrica: Fabrica) -> ListarDescricoesDeCarga:
+    return ListarDescricoesDeCarga(fabrica)
 
 
 def get_listar_transportadoras_do_motorista(fabrica: Fabrica) -> ListarTransportadorasDoMotorista:

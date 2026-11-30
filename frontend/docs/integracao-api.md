@@ -110,6 +110,16 @@ Com o motorista identificado, o campo **Transportadora** do formulário de chega
 - **Teclado e acessibilidade:** campo com `role="combobox"` (`aria-expanded`, `aria-controls`, `aria-activedescendant`) e lista `role="listbox"`. ↓/↑ destacam (circular), Enter seleciona só com opção destacada (sem destaque, envia o formulário normalmente), Esc fecha a lista sem fechar o painel, Tab fecha sem selecionar. Clique e toque não perdem o foco do campo antes da seleção.
 - **Arquivos:** lógica em `lib/transportadoras-do-motorista.ts` (carregador, vínculo com o motorista) e `lib/lista-de-sugestoes.ts` (filtro e teclado), com testes; componente `components/terminal/campo-com-sugestoes.tsx`; hook `use-transportadoras-do-motorista.ts`.
 
+## Sugestões de descrição da carga pelo histórico
+
+O campo **Descrição da carga** do formulário de chegada oferece descrições já usadas. É só ajuda de preenchimento: o campo continua de texto livre (limite de 120 caracteres, como antes), escolher uma sugestão apenas escreve o texto no campo (não preenche nem altera características, tipo ou qualquer outro campo) e a descrição enviada é sempre a que está no campo.
+
+- **Endpoint:** `GET /operations/cargo-descriptions` (`operacoesApi.listarDescricoesDeCarga`), só leitura, sem parâmetros. Resposta `{ descricoes: string[] }` (sem contagem). O servidor lê `operacao.descricao_carga`, **ignora operações canceladas**, agrupa **sem diferenciar caixa nem espaços** nas pontas/repetidos (acentos **não** são normalizados), devolve a **grafia original mais recente** de cada grupo, ordena por frequência (empate: uso mais recente; depois a chave normalizada), descarta descrições com **mais de 120 caracteres**, limita a **50** e agrega no banco. Sem histórico: **HTTP 200 com lista vazia**. Exige a permissão de registrar chegada; sem token, 401; sem a permissão, 403. Declarada antes de `/operations/{id}`.
+- **Quando carrega:** **uma vez**, ao montar o formulário, e só para quem tem a permissão de registrar chegada (`useDescricoesDeCarga`); não há requisição por tecla. Desmontar (ou perder a permissão) aborta a consulta e descarta a resposta tardia. Falha (rede, 403, 5xx) não sugere nada e não gera aviso.
+- **Filtro e limite local:** `sugestoesDeDescricao` filtra pelo trecho digitado (sem diferenciar caixa nem acentos, o mesmo filtro do campo Transportadora) e mostra no máximo **5**, na ordem do servidor. Campo vazio e focado mostra as 5 mais relevantes; sem correspondência, ou quando a única opção é o próprio texto, a lista some.
+- **Interação:** reaproveita `CampoComSugestoes` sem alterações (setas circulares, Enter só com opção destacada, Esc fecha só a lista, Tab fecha sem selecionar, mouse e toque sem perder o foco, ARIA de combobox).
+- **Arquivos:** `lib/descricoes-de-carga.ts` (filtro, corte e carregador com cancelamento), hook `components/terminal/use-descricoes-de-carga.ts`, serviço em `api/servicos/operacoes.ts`, integração em `form-chegada.tsx`, com testes.
+
 ## Observações sobre o contrato
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.

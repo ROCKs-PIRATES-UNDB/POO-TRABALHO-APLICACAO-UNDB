@@ -20,6 +20,7 @@ from app.application.casos_de_uso.consultar_operacao import (
 from app.application.casos_de_uso.consultas import (
     ConsultarMotoristaPorDocumento,
     FinalizadasNoPeriodo,
+    ListarDescricoesDeCarga,
     ListarOcorrencias,
     ListarOperacoes,
     ListarOperacoesAnteriores,
@@ -114,6 +115,7 @@ __all__ = [
     "ComandoRegistrarInspecao",
     "ComandoValidarDocumentacao",
     "ConsultarOperacao",
+    "ListarDescricoesDeCarga",
     "ListarDetalhesDasOperacoesAtivas",
     "DadosDoMotorista",
     "RegistrarChegada",

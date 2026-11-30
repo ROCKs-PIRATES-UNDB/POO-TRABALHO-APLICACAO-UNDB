@@ -27,6 +27,7 @@ from app.api.v1.deps import (
     get_iniciar_operacao,
     get_interromper_operacao,
     get_liberar_caminhao,
+    get_listar_descricoes_de_carga,
     get_listar_detalhes_das_operacoes_ativas,
     get_listar_operacoes_anteriores,
     get_previsao_de_alocacao,
@@ -40,6 +41,7 @@ from app.api.v1.esquemas_operacao import (
     CancelamentoEntrada,
     ChegadaEntrada,
     ChegadaResposta,
+    DescricoesDeCargaResposta,
     DocumentacaoEntrada,
     EntradaNoPatioEntrada,
     InicioResposta,
@@ -68,6 +70,7 @@ from app.application.casos_de_uso import (
     IniciarOperacao,
     InterromperOperacao,
     LiberarCaminhao,
+    ListarDescricoesDeCarga,
     ListarDetalhesDasOperacoesAtivas,
     ListarOperacoesAnteriores,
     PrevisaoDeAlocacao,
@@ -144,6 +147,21 @@ def detalhes_das_operacoes_ativas(
     # Declarada ANTES de ``/{operacao_id}``: senão "active-details" seria lido como id (422).
     # Cada item é idêntico ao de ``GET /operations/{id}``; as ativas, as de ``GET /operations``.
     return [operacao_resposta(visao) for visao in caso.executar()]
+
+
+@router.get(
+    "/cargo-descriptions",
+    response_model=DescricoesDeCargaResposta,
+    summary="Até 50 descrições de carga já usadas (sugestão para o registro de chegada)",
+)
+def descricoes_de_carga(
+    usuario: Usuario,
+    caso: Annotated[ListarDescricoesDeCarga, Depends(get_listar_descricoes_de_carga)],
+) -> DescricoesDeCargaResposta:
+    """Só leitura; exige poder registrar chegadas. Operações canceladas não contam; caixa e espaços
+    não distinguem descrições; mais frequente primeiro, recência no empate. Limite (50) fixo."""
+    # Declarada ANTES de ``/{operacao_id}``: senão "cargo-descriptions" seria lido como id (422).
+    return DescricoesDeCargaResposta(descricoes=caso.executar(responsavel_id=usuario.id))
 
 
 @router.get(

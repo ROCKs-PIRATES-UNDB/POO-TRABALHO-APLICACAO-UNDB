@@ -141,6 +141,13 @@ class TransportadorasDoMotoristaResposta(BaseModel):
     transportadoras: list[TransportadoraSugeridaResposta]
 
 
+class DescricoesDeCargaResposta(BaseModel):
+    """Resultado de ``GET /operations/cargo-descriptions``: até 50 descrições já usadas, da mais
+    frequente para a menos (grafia original mais recente). Lista vazia (HTTP 200) sem histórico."""
+
+    descricoes: list[str]
+
+
 class CargaResposta(BaseModel):
     descricao: str
     caracteristicas: list[CaracteristicaCarga]

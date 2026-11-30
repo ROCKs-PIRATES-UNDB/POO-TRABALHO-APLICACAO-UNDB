@@ -3,6 +3,7 @@ import type {
   CancelamentoEntrada,
   ChegadaEntrada,
   ChegadaResposta,
+  DescricoesDeCargaResposta,
   DocumentacaoEntrada,
   EntradaNoPatioEntrada,
   EstadoCaminhao,
@@ -28,6 +29,16 @@ export const listarOperacoes = (estados?: readonly EstadoCaminhao[]) =>
  * `GET /operations/{id}` por operação. As ativas e a ordem são as de `listarOperacoes()`.
  */
 export const listarDetalhesDasOperacoesAtivas = () => api.get<OperacaoResposta[]>("/operations/active-details");
+
+/**
+ * Até 50 descrições de carga já usadas (`GET /operations/cargo-descriptions`), só leitura, para
+ * SUGERIR no campo Descrição da carga. Sem parâmetros: quais entram e em que ordem (mais usadas
+ * primeiro, só operações não canceladas, grafia original mais recente) é do servidor; o filtro pelo
+ * texto digitado é local. Sem histórico volta `{ descricoes: [] }` com HTTP 200. Exige a permissão
+ * de registrar chegada.
+ */
+export const listarDescricoesDeCarga = (signal?: AbortSignal) =>
+  api.get<DescricoesDeCargaResposta>("/operations/cargo-descriptions", { signal });
 
 /**
  * Operações já liberadas (concluídas ou canceladas) de UMA placa, mais recentes primeiro

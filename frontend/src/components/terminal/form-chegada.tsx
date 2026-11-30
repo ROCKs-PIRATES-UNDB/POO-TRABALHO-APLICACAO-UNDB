@@ -8,6 +8,7 @@ import { mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
 import { ROTULO_FUNCAO } from "@/auth/permissoes";
 import { ContextPanel } from "@/components/layout/context-panel";
+import { sugestoesDeDescricao } from "@/lib/descricoes-de-carga";
 import { CARACTERISTICAS, etapaInicialEsperada } from "@/lib/etapas";
 import {
   BuscaDeMotorista,
@@ -36,6 +37,7 @@ import type { CaracteristicaCarga, TipoOperacao } from "@/types/terminal";
 import { BotaoAcao } from "./actions";
 import { CampoComSugestoes } from "./campo-com-sugestoes";
 import { CampoTexto, Erro, Escolha, GrupoEscolha } from "./campos";
+import { useDescricoesDeCarga } from "./use-descricoes-de-carga";
 import { useTransportadorasDoMotorista } from "./use-transportadoras-do-motorista";
 
 interface Rascunho {
@@ -185,6 +187,10 @@ export function FormChegada() {
 
   const aviso = avisoVigente(d.nome_motorista, origemDoNome);
   const transportadorasSugeridas = useTransportadorasDoMotorista(motoristaId, pode("registrar_chegada"));
+  const descricoesSugeridas = sugestoesDeDescricao(
+    useDescricoesDeCarga(pode("registrar_chegada")),
+    d.descricao_carga,
+  );
 
   const alternarCaracteristica = (c: CaracteristicaCarga) =>
     setD((a) => {
@@ -318,10 +324,12 @@ export function FormChegada() {
           ))}
         </GrupoEscolha>
 
-        <CampoTexto
+        <CampoComSugestoes
           rotulo="Descrição da carga"
           placeholder="Ex.: Paletes de bebidas"
           autoComplete="off"
+          sugestoes={descricoesSugeridas}
+          aoEscolher={(texto) => set("descricao_carga", texto)}
           {...campoTexto("descricao_carga")}
         />
 

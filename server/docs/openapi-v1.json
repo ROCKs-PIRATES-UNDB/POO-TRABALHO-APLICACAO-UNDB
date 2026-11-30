@@ -495,6 +495,23 @@
         "title": "ChegadasPorHoraResposta",
         "type": "object"
       },
+      "DescricoesDeCargaResposta": {
+        "description": "Resultado de ``GET /operations/cargo-descriptions``: até 50 descrições já usadas, da mais\nfrequente para a menos (grafia original mais recente). Lista vazia (HTTP 200) sem histórico.",
+        "properties": {
+          "descricoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Descricoes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "descricoes"
+        ],
+        "title": "DescricoesDeCargaResposta",
+        "type": "object"
+      },
       "DocaResposta": {
         "properties": {
           "area_id": {
@@ -3791,6 +3808,33 @@
           }
         ],
         "summary": "Detalhe de todas as operações ativas, em uma única consulta",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/cargo-descriptions": {
+      "get": {
+        "description": "Só leitura; exige poder registrar chegadas. Operações canceladas não contam; caixa e espaços\nnão distinguem descrições; mais frequente primeiro, recência no empate. Limite (50) fixo.",
+        "operationId": "descricoes_de_carga_api_v1_operations_cargo_descriptions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DescricoesDeCargaResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Até 50 descrições de carga já usadas (sugestão para o registro de chegada)",
         "tags": [
           "Operações"
         ]

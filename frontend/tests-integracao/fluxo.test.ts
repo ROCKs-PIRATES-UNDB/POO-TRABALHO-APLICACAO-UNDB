@@ -509,6 +509,35 @@ describe("integração Front ↔ API real", () => {
       for (const op of [a, b1, b2]) await operacoesApi.cancelarOperacao(op.id, { motivo: "teste" });
     });
 
+    test("descrições de carga: só operações não canceladas, grafia original mais recente, mais frequente primeiro, só para quem registra chegada", async () => {
+      como("recepcao");
+      const base = `Descr ${sufixo}`;
+      const frequente = `${base} frequente`;
+      const rara = `${base} rara`;
+      const so_cancelada = `${base} cancelada`;
+      const a = await chegada({ descricao_carga: frequente });
+      const b = await chegada({ descricao_carga: `  ${frequente.toUpperCase()}  ` }); // mesmo grupo (caixa/espaços)
+      const c = await chegada({ descricao_carga: frequente.toLowerCase() }); // a mais recente: é a que sai
+      const d = await chegada({ descricao_carga: rara });
+      const e = await chegada({ descricao_carga: so_cancelada });
+      como("supervisor");
+      await operacoesApi.cancelarOperacao(e.id, { motivo: "teste" }); // cancelada não conta
+      como("recepcao");
+      const r = await operacoesApi.listarDescricoesDeCarga();
+      assert.deepEqual(Object.keys(r), ["descricoes"]);
+      assert.ok(r.descricoes.length <= 50);
+      assert.ok(r.descricoes.every((t) => typeof t === "string" && t.trim().length > 0 && t.length <= 120));
+      const nossas = r.descricoes.filter((t) => t.toLowerCase().includes(base.toLowerCase()));
+      assert.deepEqual(nossas, [frequente.toLowerCase(), rara]);
+      assert.ok(!r.descricoes.some((t) => t.toLowerCase().includes("cancelada") && t.includes(sufixo)));
+      como("operador");
+      await assert.rejects(() => operacoesApi.listarDescricoesDeCarga(), falhaCom(403));
+      limparSessao();
+      await assert.rejects(() => operacoesApi.listarDescricoesDeCarga(), falhaCom(401));
+      como("supervisor");
+      for (const op of [a, b, c, d]) await operacoesApi.cancelarOperacao(op.id, { motivo: "teste" });
+    });
+
     test("documentação irregular abre ocorrência e mantém a etapa; regular avança", async () => {
       como("recepcao");
       const c = await chegada({ documentacao_regular: false });

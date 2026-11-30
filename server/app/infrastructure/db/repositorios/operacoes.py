@@ -38,6 +38,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import case, func, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -408,6 +409,37 @@ class RepositorioDeOperacoesSql:
         return PaginaDeOperacoesAnteriores(
             itens=[OperacaoAnterior(*linha) for linha in linhas], total=total or 0
         )
+
+    def listar_descricoes_de_carga(self, *, limite: int, comprimento_maximo: int) -> list[str]:
+        """Uma agregação só, sem carregar operações: ``WHERE NOT cancelada`` e descrição de até
+        ``comprimento_maximo`` caracteres, ``GROUP BY`` a descrição normalizada (``lower`` +
+        espaços repetidos reduzidos + ``btrim``, a mesma forma da transportadora, D3-T; acentos
+        ficam como estão) e ``count(*)``. De cada grupo sai a variante ORIGINAL da operação mais
+        recente (``array_agg ... ORDER BY chegada_em DESC``), nunca uma string reconstruída.
+        ``ORDER BY`` e ``LIMIT`` no banco. Ordem determinística: frequência, uso mais recente e a
+        descrição normalizada. Sem filtro por texto: nada digitado chega ao SQL."""
+        if limite < 1 or comprimento_maximo < 1:
+            raise ErroDeUso("O limite e o comprimento máximo devem ser positivos.")
+        descricao = OperacaoModelo.descricao_carga
+        chave = func.lower(func.regexp_replace(func.btrim(descricao), r"\s+", " ", "g"))
+        ocorrencias = func.count()
+        ultimo_uso = func.max(OperacaoModelo.chegada_em)
+        variante_recente = array_agg(
+            aggregate_order_by(
+                descricao, OperacaoModelo.chegada_em.desc(), OperacaoModelo.id.desc()
+            )
+        )[1]
+        linhas = self._contexto.sessao.scalars(
+            select(variante_recente)
+            .where(
+                OperacaoModelo.cancelada.is_(False),
+                func.char_length(func.btrim(descricao)) <= comprimento_maximo,
+            )
+            .group_by(chave)
+            .order_by(ocorrencias.desc(), ultimo_uso.desc(), chave)
+            .limit(limite)
+        ).all()
+        return list(linhas)
 
     def listar_transportadoras_do_motorista(
         self, motorista_id: UUID, *, limite: int

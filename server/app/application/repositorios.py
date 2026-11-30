@@ -312,6 +312,15 @@ class RepositorioDeOperacoes(Protocol):
         Motorista sem histórico (ou inexistente) devolve lista vazia."""
         ...
 
+    def listar_descricoes_de_carga(self, *, limite: int, comprimento_maximo: int) -> list[str]:
+        """Descrições de carga já usadas em operações NÃO canceladas, de até ``comprimento_maximo``
+        caracteres, da mais frequente para a menos. Descrições equivalentes (sem diferenciar caixa
+        nem espaços nas pontas ou repetidos; acentos NÃO são unificados) contam como uma só e saem
+        com a variante ORIGINAL mais recente. Empate: uso mais recente primeiro; depois o texto
+        normalizado, para a ordem não oscilar. Agrega e limita no banco, em uma consulta, sem
+        receber texto do usuário. Só leitura. Sem histórico devolve lista vazia."""
+        ...
+
     def adicionar(self, operacao: Operacao) -> None:
         """Grava uma operação nova com tudo o que ela já tem (histórico incluído)."""
         ...
