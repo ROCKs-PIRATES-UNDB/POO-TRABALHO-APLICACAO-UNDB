@@ -81,7 +81,7 @@ export function SidebarNav() {
     >
       {grupos.map((grupo, indice) => (
         <div key={grupo.rotulo} className={cn("flex flex-col gap-1", indice > 0 && "mt-3")}>
-          <p className="px-1 pb-1 text-[10px] tracking-wide text-t3 uppercase">{grupo.rotulo}</p>
+          <p className="px-1 pb-1 text-center text-[10px] tracking-wide text-t3 uppercase">{grupo.rotulo}</p>
           {grupo.itens.map(({ href, rotulo, icone: Icone }) => {
             const ativo = pathname === href;
             return (

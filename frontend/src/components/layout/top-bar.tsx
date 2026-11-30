@@ -77,8 +77,10 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-line bg-surface px-4">
       <div className="flex items-center gap-2">
-        <LogoTerminal tamanho={32} className="mt-px size-8 shrink-0 text-brand" />
-        <span className="hidden text-base font-semibold text-t1 sm:inline">
+        {/* md+: a sidebar fica à esquerda (w-24); a margem leva o centro do símbolo ao eixo dos ícones dela. */}
+        <LogoTerminal tamanho={32} className="mt-px size-8 shrink-0 text-brand md:ml-[17px]" />
+        {/* Só o símbolo até 1132 px; o texto volta a partir de 1133 px (abaixo de 640 px já era oculto). */}
+        <span className="hidden text-base font-semibold text-t1 min-[1133px]:inline">
           Terminal Portuário
         </span>
       </div>
