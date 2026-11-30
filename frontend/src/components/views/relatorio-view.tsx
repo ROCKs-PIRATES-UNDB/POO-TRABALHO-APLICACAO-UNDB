@@ -4,12 +4,13 @@ import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { gestaoApi, type RelatorioResposta } from "@/api";
 import { mensagemDeErro } from "@/api/erros";
-import { Cartao, CabecalhoCartao, PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   BlocoCaminhoesQueMaisEsperaram,
   BlocoCargasPorCaracteristica,
   BlocoChegadasPorHora,
   BlocoMaioresEsperas,
+  BlocoOcorrenciasPorTipo,
   BlocoProdutividadePorTipo,
   BlocoUsoEquipamentos,
   formatarDuracaoOperada,
@@ -26,6 +27,21 @@ const dia = (d: Date) => {
 
 /** Início do dia local (`yyyy-mm-dd`) como instante ISO com fuso. */
 const inicioDoDia = (iso: string) => new Date(`${iso}T00:00:00`).toISOString();
+
+/** Agrupa os blocos por pergunta (demanda, desempenho, esperas, ocorrências). */
+function SecaoRelatorio({ id, titulo, children }: { id: string; titulo: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
+      <h2 id={id} className="text-lg font-semibold text-t1">
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Blocos lado a lado com a mesma altura; cada cartão preenche a célula. */
+const GRADE_IGUAL = "grid items-stretch gap-6 lg:grid-cols-2 [&>*]:h-full [&>*]:min-w-0";
 
 function Indicador({ rotulo, valor, nota }: { rotulo: string; valor: string; nota?: string }) {
   return (
@@ -117,8 +133,26 @@ export function RelatorioView() {
             <Indicador rotulo="Tempo operado" valor={minutos(dados.tempo_medio_operado_minutos)} nota="média" />
           </section>
 
-          <div className="grid items-start gap-6 lg:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-6">
+          <SecaoRelatorio id="rel-demanda" titulo="Demanda">
+            <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] [&>*]:h-full [&>*]:min-w-0">
+              <BlocoChegadasPorHora
+                itens={dados.chegadas_por_hora}
+                horasDePico={dados.horas_de_pico}
+                fusoHorario={dados.fuso_horario}
+              />
+              <BlocoCargasPorCaracteristica itens={dados.cargas_por_caracteristica} totalOperacoes={dados.finalizadas} />
+            </div>
+          </SecaoRelatorio>
+
+          <SecaoRelatorio id="rel-desempenho" titulo="Desempenho">
+            <div className={GRADE_IGUAL}>
+              <BlocoProdutividadePorTipo itens={dados.produtividade_por_tipo} />
+              <BlocoUsoEquipamentos itens={dados.uso_de_equipamentos} />
+            </div>
+          </SecaoRelatorio>
+
+          <SecaoRelatorio id="rel-esperas" titulo="Esperas">
+            <div className={GRADE_IGUAL}>
               <BlocoMaioresEsperas itens={dados.maiores_esperas} />
               <BlocoCaminhoesQueMaisEsperaram
                 itens={dados.caminhoes_que_mais_esperaram}
@@ -126,34 +160,17 @@ export function RelatorioView() {
                 semPlaca={dados.operacoes_sem_placa_valida}
               />
             </div>
-            <BlocoUsoEquipamentos itens={dados.uso_de_equipamentos} />
-          </div>
+          </SecaoRelatorio>
 
-          <BlocoProdutividadePorTipo itens={dados.produtividade_por_tipo} />
-
-          <Cartao>
-            <CabecalhoCartao titulo="Ocorrências por tipo" contagem={`${tipos.reduce((n, [, q]) => n + q, 0)} no período`} />
-            {tipos.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-t2">Nenhuma ocorrência registrada neste período.</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {tipos.map(([tipo, qtd]) => (
-                  <li key={tipo} className="flex items-center justify-between px-5 py-3 text-sm">
-                    <span className="text-t1">{ROTULO_TIPO_OCORRENCIA[tipo as TipoOcorrencia] ?? tipo}</span>
-                    <span className="font-mono text-t2">{qtd}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Cartao>
-
-          <BlocoCargasPorCaracteristica itens={dados.cargas_por_caracteristica} totalOperacoes={dados.finalizadas} />
-
-          <BlocoChegadasPorHora
-            itens={dados.chegadas_por_hora}
-            horasDePico={dados.horas_de_pico}
-            fusoHorario={dados.fuso_horario}
-          />
+          <SecaoRelatorio id="rel-ocorrencias" titulo="Ocorrências">
+            <BlocoOcorrenciasPorTipo
+              itens={tipos.map(([tipo, quantidade]) => ({
+                tipo,
+                rotulo: ROTULO_TIPO_OCORRENCIA[tipo as TipoOcorrencia] ?? tipo,
+                quantidade,
+              }))}
+            />
+          </SecaoRelatorio>
         </>
       )}
     </main>

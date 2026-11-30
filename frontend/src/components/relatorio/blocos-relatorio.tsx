@@ -376,3 +376,43 @@ export function BlocoProdutividadePorTipo({ itens }: { itens: ProdutividadePorTi
     </Cartao>
   );
 }
+
+export interface OcorrenciaDoPeriodo {
+  tipo: string;
+  rotulo: string;
+  quantidade: number;
+}
+
+/**
+ * Ocorrências do período por tipo. A ordem (maior quantidade primeiro) e os rótulos vêm de quem monta a
+ * lista; aqui só se desenha. As barras são proporcionais à maior quantidade, como nos demais blocos.
+ */
+export function BlocoOcorrenciasPorTipo({ itens }: { itens: OcorrenciaDoPeriodo[] }) {
+  const total = itens.reduce((n, i) => n + i.quantidade, 0);
+  const maximo = itens.reduce((m, i) => Math.max(m, i.quantidade), 0);
+  return (
+    <Cartao>
+      <CabecalhoCartao titulo="Ocorrências por tipo" contagem={`${total} no período`} />
+      {itens.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-t2">Nenhuma ocorrência registrada neste período.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {itens.map((i) => (
+            <li key={i.tipo} className="flex flex-col gap-2 px-5 py-3 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 break-words text-t1">{i.rotulo}</span>
+                <span className="shrink-0 font-mono font-semibold text-t2">{i.quantidade}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: `${larguraRelativa(i.quantidade, maximo)}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Cartao>
+  );
+}

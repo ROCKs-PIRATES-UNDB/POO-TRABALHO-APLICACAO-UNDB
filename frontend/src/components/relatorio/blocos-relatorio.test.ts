@@ -9,6 +9,7 @@ import {
   BlocoCargasPorCaracteristica,
   BlocoChegadasPorHora,
   BlocoMaioresEsperas,
+  BlocoOcorrenciasPorTipo,
   BlocoProdutividadePorTipo,
   BlocoUsoEquipamentos,
   faixaDaHora,
@@ -624,5 +625,33 @@ describe("durações do relatório: mesmo formatador nos blocos (sem falso zero)
     assert.match(out, /text-t3">0 s</); // só o sem uso é esmaecido
     assert.equal(out.match(/text-t3">0 s</g)?.length, 1);
     assert.match(out, /bg-primary"/); // o de uso mínimo é o líder, com barra cheia
+  });
+});
+
+describe("BlocoOcorrenciasPorTipo", () => {
+  const itens = [
+    { tipo: "EQUIPAMENTO_QUEBRADO", rotulo: "Equipamento quebrado", quantidade: 4 },
+    { tipo: "DOCUMENTACAO_IRREGULAR", rotulo: "Documentação irregular", quantidade: 2 },
+  ];
+
+  it("mostra título, total, rótulos e quantidades, na ordem recebida", () => {
+    const out = html(createElement(BlocoOcorrenciasPorTipo, { itens }));
+    assert.match(out, /Ocorrências por tipo/);
+    assert.match(out, /6 no período/);
+    assert.match(out, /Equipamento quebrado/);
+    assert.ok(posicao(out, "Equipamento quebrado") < posicao(out, "Documentação irregular"));
+  });
+
+  it("barras proporcionais à maior quantidade, nunca acima de 100%", () => {
+    const out = html(createElement(BlocoOcorrenciasPorTipo, { itens }));
+    assert.match(out, /width:100%/); // 4 de 4
+    assert.match(out, /width:50%/); // 2 de 4
+  });
+
+  it("sem ocorrências: estado vazio, 0 no período e nenhuma barra", () => {
+    const out = html(createElement(BlocoOcorrenciasPorTipo, { itens: [] }));
+    assert.match(out, /0 no período/);
+    assert.match(out, /Nenhuma ocorrência registrada neste período/);
+    assert.doesNotMatch(out, /width:/);
   });
 });
