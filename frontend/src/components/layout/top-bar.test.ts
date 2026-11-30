@@ -84,4 +84,9 @@ describe("fronteira Suspense da busca na barra superior (verificação de códig
       /<Suspense fallback=\{<CampoBuscaPlaca termoAplicado="" \/>\}>\s*<BuscaPlacaDaUrl \/>\s*<\/Suspense>/,
     );
   });
+
+  it("md+: margem direita de 24 px (alinha o último item à do conteúdo) e logo da M11 preservado", () => {
+    assert.match(barra, /<header className="[^"]*\bpx-4\b[^"]*\bmd:pr-6\b/);
+    assert.match(barra, /md:ml-\[17px\]/);
+  });
 });

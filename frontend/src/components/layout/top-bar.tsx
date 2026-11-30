@@ -75,7 +75,8 @@ function BuscaPlacaDaUrl() {
 export function TopBar() {
   const { pode } = useAuth();
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-line bg-surface px-4">
+    // md+: pr-6 leva a borda direita da barra à margem de 24 px (p-6) do conteúdo das páginas.
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-line bg-surface px-4 md:pr-6">
       <div className="flex items-center gap-2">
         {/* md+: a sidebar fica à esquerda (w-24); a margem leva o centro do símbolo ao eixo dos ícones dela. */}
         <LogoTerminal tamanho={32} className="mt-px size-8 shrink-0 text-brand md:ml-[17px]" />
