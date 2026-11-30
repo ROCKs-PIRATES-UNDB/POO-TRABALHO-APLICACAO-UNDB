@@ -10,15 +10,17 @@
  * em pixel inteiro, então o símbolo fica nítido a 36 px (e a 72 px em telas 2x), sem bordas
  * borradas. Laje 34×7; coluna 15×23; setor de raio 15; corredores de 4; margem de 1.
  * O favicon (`src/app/icon.svg` e `favicon.ico`) tem a mesma forma redesenhada na grade de 16.
- * Há uma segunda grade, de 32 (barra superior, `size-8`): laje 30×6; coluna 13×20; setor de raio
- * 13; corredores de 4. Use `tamanho` igual ao tamanho exibido em px para manter a nitidez.
+ * Há uma segunda grade, de 32 (barra superior, `size-8`, 1 px do desenho = 1 px da tela): o desenho
+ * ocupa 24×24, centrado (margem de 4, só respiro): laje 24×4; coluna 10×16; setor de raio 10;
+ * corredores de 4. Sem escala: o container segue 32×32 e todas as arestas caem em pixel inteiro.
+ * Use `tamanho` igual ao tamanho exibido em px para manter a nitidez.
  *
  * A cor vem de `currentColor`: use `text-brand` (azul-petróleo) no fundo claro e `text-white`
  * no escuro. Sem título, é decorativo (o nome do sistema já aparece em texto ao lado).
  */
 const SIMBOLO = {
   36: "M1 1H35V8H1ZM1 12H16V35H1ZM20 12H35A15 15 0 0 1 20 27Z",
-  32: "M1 1H31V7H1ZM1 11H14V31H1ZM18 11H31A13 13 0 0 1 18 24Z",
+  32: "M4 4H28V8H4ZM4 12H14V28H4ZM18 12H28A10 10 0 0 1 18 22Z",
 } as const;
 
 export function LogoTerminal({

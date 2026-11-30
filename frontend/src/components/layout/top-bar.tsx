@@ -76,8 +76,8 @@ export function TopBar() {
   const { pode } = useAuth();
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-line bg-surface px-4">
-      <div className="flex items-center gap-3">
-        <LogoTerminal tamanho={32} className="size-8 shrink-0 text-brand" />
+      <div className="flex items-center gap-2">
+        <LogoTerminal tamanho={32} className="mt-px size-8 shrink-0 text-brand" />
         <span className="hidden text-base font-semibold text-t1 sm:inline">
           Terminal Portuário
         </span>
