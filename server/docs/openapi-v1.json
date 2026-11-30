@@ -2637,6 +2637,48 @@
         "title": "TransportadoraResposta",
         "type": "object"
       },
+      "TransportadoraSugeridaResposta": {
+        "description": "Uma transportadora do histórico do motorista. ``ocorrencias`` são só as operações não\ncanceladas dele com ela (a base do ranking).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "ocorrencias": {
+            "title": "Ocorrencias",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "ocorrencias"
+        ],
+        "title": "TransportadoraSugeridaResposta",
+        "type": "object"
+      },
+      "TransportadorasDoMotoristaResposta": {
+        "description": "Resultado de ``GET /drivers/{id}/carriers``: até 5 sugestões, da mais frequente para a\nmenos. Lista vazia (HTTP 200) quando não há histórico válido ou o motorista não existe.",
+        "properties": {
+          "transportadoras": {
+            "items": {
+              "$ref": "#/components/schemas/TransportadoraSugeridaResposta"
+            },
+            "title": "Transportadoras",
+            "type": "array"
+          }
+        },
+        "required": [
+          "transportadoras"
+        ],
+        "title": "TransportadorasDoMotoristaResposta",
+        "type": "object"
+      },
       "TrocaDeSenhaEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -3118,6 +3160,55 @@
           }
         ],
         "summary": "Motorista já cadastrado com o documento (busca exata); null se não houver",
+        "tags": [
+          "Motoristas"
+        ]
+      }
+    },
+    "/api/v1/drivers/{motorista_id}/carriers": {
+      "get": {
+        "description": "Só leitura, pelo ``id`` do motorista (o da resposta de ``/drivers/lookup``). Conta somente\noperações não canceladas; mais frequente primeiro, recência no empate. O limite (5) é fixo.",
+        "operationId": "transportadoras_do_motorista_api_v1_drivers__motorista_id__carriers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "motorista_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Motorista Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportadorasDoMotoristaResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Até 5 transportadoras do histórico do motorista (sugestão para o registro de chegada)",
         "tags": [
           "Motoristas"
         ]

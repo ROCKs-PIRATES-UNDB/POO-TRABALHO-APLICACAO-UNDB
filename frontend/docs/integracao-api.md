@@ -97,6 +97,19 @@ Ao sair do campo **Documento do motorista**, o formulário de chegada (`form-che
 - **Preenchimento pela placa** continua igual (só completa campos vazios). Ele não dispara a consulta: o nome vem da operação ativa daquela placa.
 - **Log:** o documento vai na query string, então o servidor mascara `documento=` nos logs de acesso (`***`) e nenhum erro devolve o valor enviado.
 
+## Sugestões de transportadora pelo histórico do motorista
+
+Com o motorista identificado, o campo **Transportadora** do formulário de chegada oferece até 5 transportadoras que ele já usou. É só ajuda de preenchimento: o campo continua de texto livre e a transportadora da viagem segue sendo decidida pelo servidor (`POST /operations`, D3-T).
+
+- **Endpoint:** `GET /drivers/{motorista_id}/carriers` (`motoristasApi.listarTransportadorasDoMotorista`), só leitura, **pelo `id` do motorista** (o de `/drivers/lookup`; o documento não viaja de novo). Resposta `{ transportadoras: [{ id, nome, ocorrencias }] }`. O servidor conta **só operações não canceladas**, ordena por frequência (empate: operação mais recente; depois nome e `id`), limita a 5 e agrega no banco. Sem histórico válido **ou motorista inexistente**: **HTTP 200 com lista vazia**. Exige a permissão de registrar chegada; sem token, 401; sem a permissão, 403; `id` que não é UUID, 422.
+- **Origem do `id`:** (1) o resultado da consulta por documento (Melhoria 1, `motorista.id`); (2) a placa de um caminhão já conhecido: os dados da operação em andamento já trazem `caminhao.motorista.id`, então não há consulta extra, e só vale se o documento do formulário é o desse motorista (`lib/transportadoras-do-motorista.ts`, `motoristaIdDaPlaca`). Alterar o documento descarta o motorista identificado e as sugestões.
+- **Quando carrega e quando aparece:** carrega em segundo plano assim que o motorista é identificado (sem repetir o mesmo motorista; trocar de motorista aborta a consulta anterior e descarta respostas atrasadas). A lista só aparece com o campo Transportadora **focado**; se a resposta chegar com o campo já focado (Tab saindo do Documento), ela abre nesse momento. Sem histórico, sem permissão ou com a consulta falhando, o campo funciona como sempre, sem aviso de erro.
+- **Sugestões vinculadas ao motorista:** cada conjunto guarda o `id` que o originou e só é exibido para o motorista vigente; as de um motorista anterior nunca aparecem para o atual.
+- **A placa não é sobrescrita:** a transportadora preenchida pela placa continua como estava; as sugestões só oferecem alternativas. Trocar de motorista também não apaga o texto da transportadora.
+- **Filtro local:** correspondência parcial pelo conteúdo, sem diferenciar maiúsculas nem acentos. Sem correspondência, ou quando a única opção que sobra já é o texto digitado, a lista some. A seleção só ocorre por clique ou por Enter sobre uma opção destacada; nada é selecionado sozinho (nem a mais frequente).
+- **Teclado e acessibilidade:** campo com `role="combobox"` (`aria-expanded`, `aria-controls`, `aria-activedescendant`) e lista `role="listbox"`. ↓/↑ destacam (circular), Enter seleciona só com opção destacada (sem destaque, envia o formulário normalmente), Esc fecha a lista sem fechar o painel, Tab fecha sem selecionar. Clique e toque não perdem o foco do campo antes da seleção.
+- **Arquivos:** lógica em `lib/transportadoras-do-motorista.ts` (carregador, vínculo com o motorista) e `lib/lista-de-sugestoes.ts` (filtro e teclado), com testes; componente `components/terminal/campo-com-sugestoes.tsx`; hook `use-transportadoras-do-motorista.ts`.
+
 ## Observações sobre o contrato
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.

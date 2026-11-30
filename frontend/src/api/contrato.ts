@@ -484,6 +484,16 @@ export interface TransportadoraResposta {
   nome: string;
 }
 
+export interface TransportadoraSugeridaResposta {
+  id: string;
+  nome: string;
+  ocorrencias: number;
+}
+
+export interface TransportadorasDoMotoristaResposta {
+  transportadoras: TransportadoraSugeridaResposta[];
+}
+
 export interface TrocaDeSenhaEntrada {
   nova_senha: string;
   senha_atual: string;

@@ -125,6 +125,22 @@ class BuscaDeMotoristaResposta(BaseModel):
     motorista: MotoristaResposta | None
 
 
+class TransportadoraSugeridaResposta(BaseModel):
+    """Uma transportadora do histórico do motorista. ``ocorrencias`` são só as operações não
+    canceladas dele com ela (a base do ranking)."""
+
+    id: UUID
+    nome: str
+    ocorrencias: int
+
+
+class TransportadorasDoMotoristaResposta(BaseModel):
+    """Resultado de ``GET /drivers/{id}/carriers``: até 5 sugestões, da mais frequente para a
+    menos. Lista vazia (HTTP 200) quando não há histórico válido ou o motorista não existe."""
+
+    transportadoras: list[TransportadoraSugeridaResposta]
+
+
 class CargaResposta(BaseModel):
     descricao: str
     caracteristicas: list[CaracteristicaCarga]

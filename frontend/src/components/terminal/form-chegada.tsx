@@ -20,6 +20,7 @@ import {
   type ResultadoDaBusca,
 } from "@/lib/motorista-por-documento";
 import { etapaLonga, rotuloCaracteristica } from "@/lib/terminal";
+import { motoristaIdDaPlaca } from "@/lib/transportadoras-do-motorista";
 import { montarHref } from "@/lib/terminal-contexto";
 import {
   LIMITES_TEXTO,
@@ -33,7 +34,9 @@ import { avisar } from "@/store/avisos";
 import { useAcoes, useTerminal } from "@/store/use-terminal";
 import type { CaracteristicaCarga, TipoOperacao } from "@/types/terminal";
 import { BotaoAcao } from "./actions";
+import { CampoComSugestoes } from "./campo-com-sugestoes";
 import { CampoTexto, Erro, Escolha, GrupoEscolha } from "./campos";
+import { useTransportadorasDoMotorista } from "./use-transportadoras-do-motorista";
 
 interface Rascunho {
   placa: string;
@@ -70,6 +73,9 @@ const FECHAR = "/dashboard";
  * Ao sair do campo Documento, o motorista já cadastrado com esse documento (busca exata) preenche o
  * nome; o nome do cadastro prevalece sobre o digitado. É só apoio: a regra de cadastro (D4-M) é do
  * servidor, que continua decidindo no registro da chegada.
+ *
+ * Com o motorista identificado (pelo documento, ou pela placa de um caminhão já conhecido), as
+ * transportadoras do histórico dele aparecem como SUGESTÃO no campo Transportadora, que segue livre.
  */
 export function FormChegada() {
   const router = useRouter();
@@ -85,6 +91,8 @@ export function FormChegada() {
   const formRef = useRef<HTMLFormElement>(null);
   // Nome que veio do cadastro (autopreenchimento) e o rascunho vigente para a resposta assíncrona.
   const [origemDoNome, setOrigemDoNome] = useState<NomeDoCadastro | null>(null);
+  // Motorista identificado (id do cadastro): origem das sugestões de transportadora.
+  const [motoristaId, setMotoristaId] = useState<string | null>(null);
   const rascunhoAtual = useRef(d);
   useEffect(() => {
     rascunhoAtual.current = d;
@@ -96,6 +104,7 @@ export function FormChegada() {
       motoristasApi.buscarMotoristaPorDocumento,
       () => rascunhoAtual.current.documento_motorista,
       ({ motorista }: ResultadoDaBusca) => {
+        setMotoristaId(motorista?.id ?? null);
         if (!motorista) {
           setOrigemDoNome(null);
           return;
@@ -149,12 +158,17 @@ export function FormChegada() {
         transportadora: a.transportadora || conhecido.transportadora.nome,
       }),
     }));
+    // O caminhão conhecido traz o id do motorista: dispensa nova consulta. Só vale se o documento do
+    // formulário é o dele (a transportadora preenchida pela placa não é tocada; as sugestões só ajudam a trocá-la).
+    const idDaPlaca = motoristaIdDaPlaca(conhecido, d.documento_motorista || conhecido?.motorista.documento || "");
+    if (idDaPlaca) setMotoristaId(idDaPlaca);
   };
 
   /** Documento alterado: o resultado anterior não vale mais e o nome escrito por ele sai. */
   const aoMudarDocumento = (e: React.ChangeEvent<HTMLInputElement>) => {
     const valor = e.target.value;
     busca.current?.invalidar();
+    setMotoristaId(null);
     setD((a) => ({
       ...a,
       documento_motorista: valor,
@@ -170,6 +184,7 @@ export function FormChegada() {
   };
 
   const aviso = avisoVigente(d.nome_motorista, origemDoNome);
+  const transportadorasSugeridas = useTransportadorasDoMotorista(motoristaId, pode("registrar_chegada"));
 
   const alternarCaracteristica = (c: CaracteristicaCarga) =>
     setD((a) => {
@@ -280,7 +295,13 @@ export function FormChegada() {
           onChange={aoMudarDocumento}
           onBlur={aoSairDoDocumento}
         />
-        <CampoTexto rotulo="Transportadora" autoComplete="off" {...campoTexto("transportadora")} />
+        <CampoComSugestoes
+          rotulo="Transportadora"
+          autoComplete="off"
+          sugestoes={transportadorasSugeridas}
+          aoEscolher={(nome) => set("transportadora", nome)}
+          {...campoTexto("transportadora")}
+        />
 
         <GrupoEscolha legenda="Operação" erro={erroDe("tipo")} className="sm:flex-row sm:[&>*]:flex-1">
           {(["descarga", "carga"] as const).map((t, i) => (

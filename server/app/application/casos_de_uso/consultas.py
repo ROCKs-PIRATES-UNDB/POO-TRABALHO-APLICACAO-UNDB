@@ -21,6 +21,7 @@ from app.application.repositorios import (
     FiltroDeOcorrencias,
     PaginaDeOcorrencias,
     PaginaDeOperacoesAnteriores,
+    TransportadoraDoMotorista,
 )
 from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.core.tempo import Relogio
@@ -134,6 +135,37 @@ class ConsultarMotoristaPorDocumento:
             responsavel = uow.funcionarios.obter(responsavel_id)
             self._politica.verificar(REGISTRAR_CHEGADA, responsavel)
             return uow.motoristas.buscar_por_documento(documento)
+
+
+class ListarTransportadorasDoMotorista:
+    """Até ``LIMITE`` transportadoras que o motorista (pelo ``id``) já usou, para sugerir no campo
+    Transportadora do registro da chegada. Só leitura; ajuda de preenchimento, nunca restrição.
+
+    Conta só operações NÃO canceladas: uma operação cancelada não pesa na frequência nem na
+    recência. A agregação e o limite são do banco. Motorista sem histórico, ou que não existe, volta
+    lista vazia (não achar não é erro). Quem consulta precisa poder registrar chegadas
+    (``REGISTRAR_CHEGADA``); a conferência vem antes de qualquer leitura do histórico.
+    """
+
+    LIMITE = 5
+
+    def __init__(
+        self,
+        fabrica: FabricaDeUnidadeDeTrabalho,
+        politica: PoliticaDeFuncoes = POLITICA_VIGENTE,
+    ) -> None:
+        self._fabrica = fabrica
+        self._politica = politica
+
+    def executar(
+        self, motorista_id: UUID, *, responsavel_id: UUID
+    ) -> list[TransportadoraDoMotorista]:
+        with self._fabrica() as uow:  # sem commit: nada é gravado
+            responsavel = uow.funcionarios.obter(responsavel_id)
+            self._politica.verificar(REGISTRAR_CHEGADA, responsavel)
+            return uow.operacoes.listar_transportadoras_do_motorista(
+                motorista_id, limite=self.LIMITE
+            )
 
 
 class ListarRecursos:

@@ -472,6 +472,43 @@ describe("integração Front ↔ API real", () => {
       await operacoesApi.cancelarOperacao(a.id, { motivo: "teste" });
     });
 
+    test("transportadoras do motorista: pelo id, só operações não canceladas, mais frequente primeiro, só para quem registra chegada", async () => {
+      como("recepcao");
+      const doc = `CAR${sufixo}77`;
+      const motorista = { nome: "Motorista Sugestoes", documento: doc };
+      const transp = (n: string) => `Carrier ${n} ${sufixo}`;
+      const a = await chegada({ motorista, transportadora: transp("A") });
+      const b1 = await chegada({ motorista, transportadora: transp("B") });
+      const b2 = await chegada({ motorista, transportadora: transp("B").toUpperCase() }); // mesma transportadora (D3-T)
+      const c = await chegada({ motorista, transportadora: transp("C") });
+      como("supervisor");
+      await operacoesApi.cancelarOperacao(c.id, { motivo: "teste" }); // cancelada não conta
+      como("recepcao");
+      // O id vem do lookup da Melhoria 1: a Melhoria 2 não busca o documento de novo.
+      const motoristaId = (await motoristasApi.buscarMotoristaPorDocumento(doc)).motorista?.id;
+      assert.equal(motoristaId, a.motorista.id);
+      const r = await motoristasApi.listarTransportadorasDoMotorista(motoristaId!);
+      assert.deepEqual(
+        r.transportadoras.map((t) => [t.nome, t.ocorrencias]),
+        [
+          [transp("B"), 2],
+          [transp("A"), 1],
+        ],
+      );
+      assert.deepEqual(Object.keys(r.transportadoras[0]).sort(), ["id", "nome", "ocorrencias"]);
+      assert.equal(r.transportadoras[0].id, b1.transportadora.id);
+      // sem histórico, ou motorista inexistente: 200 com lista vazia; id malformado: 422
+      const vazio = await motoristasApi.listarTransportadorasDoMotorista("00000000-0000-4000-8000-000000000000");
+      assert.deepEqual(vazio.transportadoras, []);
+      await assert.rejects(() => motoristasApi.listarTransportadorasDoMotorista("nao-e-um-uuid"), falhaCom(422));
+      como("operador");
+      await assert.rejects(() => motoristasApi.listarTransportadorasDoMotorista(motoristaId!), falhaCom(403));
+      limparSessao();
+      await assert.rejects(() => motoristasApi.listarTransportadorasDoMotorista(motoristaId!), falhaCom(401));
+      como("supervisor");
+      for (const op of [a, b1, b2]) await operacoesApi.cancelarOperacao(op.id, { motivo: "teste" });
+    });
+
     test("documentação irregular abre ocorrência e mantém a etapa; regular avança", async () => {
       como("recepcao");
       const c = await chegada({ documentacao_regular: false });

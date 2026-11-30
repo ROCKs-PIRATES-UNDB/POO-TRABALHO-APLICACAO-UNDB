@@ -48,6 +48,7 @@ from app.application.repositorios import (
     OperacaoAnterior,
     PaginaDeOcorrencias,
     PaginaDeOperacoesAnteriores,
+    TransportadoraDoMotorista,
 )
 from app.domain.erros import NaoEncontrado
 from app.domain.fluxo import ESTADOS_TERMINAIS
@@ -407,6 +408,43 @@ class RepositorioDeOperacoesSql:
         return PaginaDeOperacoesAnteriores(
             itens=[OperacaoAnterior(*linha) for linha in linhas], total=total or 0
         )
+
+    def listar_transportadoras_do_motorista(
+        self, motorista_id: UUID, *, limite: int
+    ) -> list[TransportadoraDoMotorista]:
+        """Uma agregação só, sem carregar operações: ``WHERE motorista_id = :id AND NOT cancelada``
+        (índice ``ix_operacao_motorista_id``), ``GROUP BY`` a transportadora pelo ``id`` (que o
+        banco já unifica por nome sem caixa nem espaços repetidos, D3-T), ``count(*)`` e a chegada
+        mais recente de cada uma só para o desempate (não sai na resposta). ``ORDER BY`` e
+        ``LIMIT`` no banco. Ordem determinística: frequência, recência, nome (sem caixa) e id."""
+        if limite < 1:
+            raise ErroDeUso("O limite deve ser positivo.")
+        ocorrencias = func.count().label("ocorrencias")
+        ultima_chegada = func.max(OperacaoModelo.chegada_em)
+        linhas = (
+            self._contexto.sessao.execute(
+                select(TransportadoraModelo.id, TransportadoraModelo.nome, ocorrencias)
+                .select_from(OperacaoModelo)
+                .join(
+                    TransportadoraModelo,
+                    OperacaoModelo.transportadora_id == TransportadoraModelo.id,
+                )
+                .where(
+                    OperacaoModelo.motorista_id == motorista_id, OperacaoModelo.cancelada.is_(False)
+                )
+                .group_by(TransportadoraModelo.id, TransportadoraModelo.nome)
+                .order_by(
+                    ocorrencias.desc(),
+                    ultima_chegada.desc(),
+                    func.lower(TransportadoraModelo.nome),
+                    TransportadoraModelo.id,
+                )
+                .limit(limite)
+            )
+            .tuples()
+            .all()
+        )
+        return [TransportadoraDoMotorista(id_, nome, total) for id_, nome, total in linhas]
 
     def _rastrear(self, modelo: OperacaoModelo) -> _Rastro:
         existente = self._rastros.get(modelo.id)

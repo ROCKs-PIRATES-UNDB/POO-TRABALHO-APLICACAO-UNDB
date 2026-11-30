@@ -234,6 +234,16 @@ class PaginaDeOperacoesAnteriores:
     total: int
 
 
+@dataclass(frozen=True)
+class TransportadoraDoMotorista:
+    """Uma transportadora do histórico de um motorista: quantas operações VÁLIDAS (não canceladas)
+    ele já teve com ela. Só o que a sugestão do registro de chegada precisa."""
+
+    id: UUID
+    nome: str
+    ocorrencias: int
+
+
 class RepositorioDeOperacoes(Protocol):
     def obter(self, id_: UUID, *, bloquear: bool = False) -> Operacao:
         """Levanta ``NaoEncontrado`` se não existir."""
@@ -291,6 +301,15 @@ class RepositorioDeOperacoes(Protocol):
         """Operações ``FINALIZADO`` (concluídas ou canceladas) da placa, igualdade EXATA (``placa``
         já normalizada). Mais recentemente liberadas primeiro (empate por id). Filtra, ordena e
         pagina no banco, sem carregar o agregado. Só leitura: não rastreia nem trava nada."""
+        ...
+
+    def listar_transportadoras_do_motorista(
+        self, motorista_id: UUID, *, limite: int
+    ) -> list[TransportadoraDoMotorista]:
+        """As transportadoras das operações NÃO canceladas do motorista (pelo ``id``, nunca pelo
+        nome), da mais frequente para a menos; empate: operação mais recente primeiro; depois nome
+        e id, para a ordem não oscilar. Agrega e limita no banco, em uma consulta. Só leitura.
+        Motorista sem histórico (ou inexistente) devolve lista vazia."""
         ...
 
     def adicionar(self, operacao: Operacao) -> None:

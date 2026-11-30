@@ -34,6 +34,7 @@ from app.application.casos_de_uso import (
     LiberarCaminhao,
     ListarDetalhesDasOperacoesAtivas,
     ListarOperacoesAnteriores,
+    ListarTransportadorasDoMotorista,
     PrevisaoDeAlocacao,
     RegistrarChegada,
     RegistrarInspecao,
@@ -138,6 +139,10 @@ def get_listar_operacoes_anteriores(fabrica: Fabrica) -> ListarOperacoesAnterior
 
 def get_consultar_motorista_por_documento(fabrica: Fabrica) -> ConsultarMotoristaPorDocumento:
     return ConsultarMotoristaPorDocumento(fabrica)
+
+
+def get_listar_transportadoras_do_motorista(fabrica: Fabrica) -> ListarTransportadorasDoMotorista:
+    return ListarTransportadorasDoMotorista(fabrica)
 
 
 # --- autenticação (D5-R) ----------------------------------------------------------------------

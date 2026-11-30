@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
  * Focus, Error, Disabled). Rótulo sempre visível, mensagem de erro em texto e
  * ícone (nunca só a cor), ligados ao campo por aria-describedby.
  */
-const controle =
+export const controle =
   "w-full rounded-ds-lg border bg-surface px-3 text-sm text-t1 placeholder:text-t3 disabled:cursor-not-allowed disabled:opacity-50";
-const borda = (erro?: string) => (erro ? "border-critical" : "border-line-resource");
+export const borda = (erro?: string) => (erro ? "border-critical" : "border-line-resource");
 
 export function Erro({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
@@ -22,7 +22,7 @@ export function Erro({ id, children }: { id?: string; children: React.ReactNode 
   );
 }
 
-function Rotulo({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
+export function Rotulo({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
   return (
     <label htmlFor={htmlFor} className="text-sm font-medium text-t1">
       {children}
