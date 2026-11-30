@@ -34,6 +34,7 @@ from app.application.casos_de_uso import (
     LiberarCaminhao,
     ListarDescricoesDeCarga,
     ListarDetalhesDasOperacoesAtivas,
+    ListarOpcoesDeEntrada,
     ListarOperacoesAnteriores,
     ListarTransportadorasDoMotorista,
     PrevisaoDeAlocacao,
@@ -82,6 +83,10 @@ def get_registrar_inspecao(fabrica: Fabrica, relogio: RelogioDaApi) -> Registrar
 
 def get_autorizar_entrada(fabrica: Fabrica, relogio: RelogioDaApi) -> AutorizarEntrada:
     return AutorizarEntrada(fabrica, relogio)
+
+
+def get_listar_opcoes_de_entrada(fabrica: Fabrica) -> ListarOpcoesDeEntrada:
+    return ListarOpcoesDeEntrada(fabrica)
 
 
 def get_iniciar_operacao(fabrica: Fabrica, relogio: RelogioDaApi) -> IniciarOperacao:

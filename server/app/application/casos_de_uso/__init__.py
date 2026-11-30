@@ -12,6 +12,8 @@ e liberação.
 from app.application.casos_de_uso.autorizar_entrada import (
     AutorizarEntrada,
     ComandoAutorizarEntrada,
+    ListarOpcoesDeEntrada,
+    OpcaoDeVaga,
 )
 from app.application.casos_de_uso.consultar_operacao import (
     ConsultarOperacao,
@@ -102,6 +104,8 @@ __all__ = [
     "AutorizarEntrada",
     "CancelarOperacao",
     "ComandoAutorizarEntrada",
+    "ListarOpcoesDeEntrada",
+    "OpcaoDeVaga",
     "ComandoCancelar",
     "ComandoDaOperacao",
     "ComandoInterromper",

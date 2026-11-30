@@ -24,6 +24,7 @@ from app.application.casos_de_uso.visao import VisaoDaOperacao, visao_da
 from app.application.invariantes import confirmar_se_consistente
 from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.core.tempo import Relogio
+from app.domain.compatibilidade import motivo_vaga_indisponivel
 from app.domain.contexto import Contexto
 from app.domain.permissoes import (
     AUTORIZAR_ENTRADA,
@@ -65,3 +66,54 @@ class AutorizarEntrada:
             uow.recursos.salvar(recursos, ctx.instante)
             confirmar_se_consistente(uow, [operacao], recursos)
         return visao_da(operacao, recursos)
+
+
+@dataclass(frozen=True)
+class OpcaoDeVaga:
+    """Uma vaga vista pela operação que aguarda entrada: ``motivo`` é o do domínio (``None`` =
+    pode ser escolhida agora)."""
+
+    vaga_id: UUID
+    codigo: str
+    area: str
+    motivo: str | None
+
+    @property
+    def disponivel(self) -> bool:
+        return self.motivo is None
+
+
+class ListarOpcoesDeEntrada:
+    """Consulta: cada vaga e se a carga desta operação pode entrar nela AGORA, com o motivo.
+
+    Só leitura, sem trava: é um retrato, que pode envelhecer. Quem decide continua sendo
+    ``AutorizarEntrada`` (sob trava, na transação). O motivo é o primeiro que
+    ``motivo_vaga_indisponivel`` devolve, a MESMA função que ``autorizar_entrada`` usa: nenhuma
+    regra de compatibilidade é repetida aqui. Mesma política de ``AutorizarEntrada``, avaliada
+    antes de abrir a operação.
+    """
+
+    def __init__(
+        self,
+        fabrica: FabricaDeUnidadeDeTrabalho,
+        politica: PoliticaDeFuncoes = POLITICA_VIGENTE,
+    ) -> None:
+        self._fabrica = fabrica
+        self._politica = politica
+
+    def executar(self, operacao_id: UUID, responsavel_id: UUID) -> list[OpcaoDeVaga]:
+        with self._fabrica() as uow:
+            responsavel = uow.funcionarios.obter(responsavel_id)
+            self._politica.verificar(AUTORIZAR_ENTRADA, responsavel)
+            operacao = uow.operacoes.obter(operacao_id)
+            operacao.verificar_liberada_para_entrada()  # fora da etapa: ErroDeDominio (HTTP 409)
+            recursos = uow.recursos.carregar()
+            return [
+                OpcaoDeVaga(
+                    vaga_id=vaga.id,
+                    codigo=vaga.codigo,
+                    area=vaga.area.nome,
+                    motivo=motivo_vaga_indisponivel(vaga, operacao.carga),
+                )
+                for vaga in recursos.vagas
+            ]

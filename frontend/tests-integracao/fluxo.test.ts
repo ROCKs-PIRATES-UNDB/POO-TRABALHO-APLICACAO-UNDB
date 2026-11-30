@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { authApi, funcionariosApi, gestaoApi, motoristasApi, operacoesApi, recursosApi } from "@/api";
 import type { FuncaoFuncionario, OperacaoResposta, UsuarioResposta } from "@/api";
+import { adaptarOpcoesDeEntrada } from "@/api/adaptadores";
 import { ErroApi } from "@/api/erros";
 import { lerPendenciasFinalizadas } from "@/lib/pendencias-finalizadas";
 import { guardarSessao, lerSessao, limparSessao, reiniciarSessaoParaTestes } from "@/api/sessao";
@@ -645,6 +646,41 @@ describe("integração Front ↔ API real", () => {
       assert.ok(r.finalizadas >= 1);
       assert.equal(r.finalizadas, r.concluidas + r.canceladas);
       await assert.rejects(gestaoApi.consultarRelatorio(new Date(agora.getTime() - 400 * 86_400_000).toISOString(), agora.toISOString()), falhaCom(422));
+    });
+  });
+
+  describe("vagas compatíveis na entrada (o servidor decide, o front só mostra)", () => {
+    test("carga refrigerada: a lista traz motivo das que não servem e a recusa (409) repete o mesmo motivo", async () => {
+      como("recepcao");
+      const op = await chegada({ caracteristicas: ["refrigerada"] });
+      assert.equal(op.estado, "AGUARDANDO_ENTRADA");
+      const vagas = adaptarOpcoesDeEntrada(await operacoesApi.opcoesDeEntrada(op.id));
+      assert.ok(vagas.length > 0);
+      assert.ok(vagas.every((v) => v.disponivel === (v.motivo === null)), "disponível ⇔ sem motivo");
+      const semRefrigeracao = vagas.find((v) => v.motivo === "Área sem refrigeração");
+      assert.ok(semRefrigeracao, "o ambiente precisa de uma vaga em área sem refrigeração");
+      await assert.rejects(
+        operacoesApi.autorizarEntrada(op.id, { vaga_id: semRefrigeracao.vaga_id }),
+        (e: unknown) =>
+          e instanceof ErroApi &&
+          e.status === 409 &&
+          e.message === "Vaga indisponível ou inadequada para a carga. Motivo: Área sem refrigeração.",
+      );
+      const serve = vagas.find((v) => v.disponivel);
+      if (!serve) return; // sem vaga fria livre neste ambiente: a parte do aceite não se aplica
+      const entrou = await operacoesApi.autorizarEntrada(op.id, { vaga_id: serve.vaga_id });
+      assert.equal(entrou.estado, "NO_PATIO");
+      // Já entrou: a consulta deixa de valer (409), em vez de listar vagas para uma operação que não aguarda.
+      await assert.rejects(operacoesApi.opcoesDeEntrada(op.id), falhaCom(409));
+    });
+
+    test("sem permissão de entrada (inspetor) a consulta é 403; operação inexistente é 404", async () => {
+      como("recepcao");
+      const op = await chegada();
+      como("inspetor");
+      await assert.rejects(operacoesApi.opcoesDeEntrada(op.id), falhaCom(403));
+      como("recepcao");
+      await assert.rejects(operacoesApi.opcoesDeEntrada("00000000-0000-4000-8000-000000000000"), falhaCom(404));
     });
   });
 

@@ -160,3 +160,18 @@ export interface DashboardProposto extends DashboardResumo {
   /** PROPOSTA. Caminhões finalizados no dia ("hoje"), fora dos ativos. */
   finalizados_hoje: number;
 }
+
+/* ---------- Entrada no pátio ---------- */
+
+/**
+ * Vaga como opção de entrada de UMA operação (`GET /operations/{id}/yard-entry-options`).
+ * `disponivel` e `motivo` são do servidor, calculados com a carga da operação: o front só mostra.
+ */
+export interface OpcaoVaga {
+  vaga_id: UUID;
+  codigo: string;
+  area: string;
+  disponivel: boolean;
+  /** Primeiro motivo do domínio quando `disponivel` é false; `null` quando disponível. */
+  motivo: string | null;
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.domain.compatibilidade import motivo_vaga_indisponivel
 from app.domain.tipos import CaracteristicaCarga as C
 from app.domain.tipos import EstadoCaminhao as E
 from app.domain.tipos import EstadoRecurso, TipoEvento
@@ -52,7 +53,7 @@ def test_vaga_ocupada_e_recusada(t):
     erro = t.exigir_recusa_sem_efeito(
         lambda: t.servico.autorizar_entrada(segunda, t.vaga_comum.id, t.recepcao, t.ctx(1))
     )
-    assert erro.mensagem == "Vaga indisponível ou inadequada para a carga."
+    assert erro.mensagem == "Vaga indisponível ou inadequada para a carga. Motivo: Ocupada."
 
 
 def test_vaga_em_manutencao_e_recusada(t):
@@ -111,3 +112,73 @@ def test_o_evento_de_alocacao_vem_antes_da_mudanca_de_estado(t):
     t.servico.autorizar_entrada(operacao, t.vaga_comum.id, t.recepcao, t.ctx(1))
     tipos = [e.tipo for e in operacao.historico]
     assert tipos.index(TipoEvento.ALOCACAO_RECURSO) < tipos.index(TipoEvento.MUDANCA_ESTADO)
+
+
+# --- M8.1: o motivo da recusa é o do domínio (o mesmo que a consulta de opções mostra) ----------
+PREFIXO = "Vaga indisponível ou inadequada para a carga. Motivo: "
+SEM_REFRIGERACAO = "Área sem refrigeração"
+SEM_AUTORIZACAO = "Área não autorizada para carga perigosa"
+
+
+def _recusa(t, operacao, vaga):
+    return t.exigir_recusa_sem_efeito(
+        lambda: t.servico.autorizar_entrada(operacao, vaga.id, t.recepcao, t.ctx(1))
+    )
+
+
+def test_recusa_por_manutencao_traz_o_motivo(t):
+    t.vaga_comum.alterar_manutencao(True)
+    assert _recusa(t, t.chegar(), t.vaga_comum).mensagem == PREFIXO + "Em manutenção."
+
+
+def test_recusa_por_area_interditada_traz_o_motivo(t):
+    t.recursos.alterar_interdicao(t.area_comum.id, True, "Obra")
+    assert _recusa(t, t.chegar(), t.vaga_comum).mensagem == PREFIXO + "Área interditada."
+
+
+def test_recusa_de_refrigerada_em_area_comum_traz_o_motivo(t):
+    erro = _recusa(t, t.chegar(C.REFRIGERADA), t.vaga_comum)
+    assert erro.mensagem == PREFIXO + SEM_REFRIGERACAO + "."
+
+
+def test_recusa_de_perigosa_em_area_comum_traz_o_motivo(t):
+    erro = _recusa(t, t.chegar(C.PERIGOSA), t.vaga_comum)
+    assert erro.mensagem == PREFIXO + SEM_AUTORIZACAO + "."
+
+
+@pytest.mark.parametrize(
+    ("caracteristicas", "esperado"),
+    [
+        # (comum, fria, perigosa): o primeiro motivo que o domínio encontra, ou None
+        ((C.COMUM,), (None, None, None)),
+        ((C.FRAGIL,), (None, None, None)),
+        ((C.PRIORITARIA,), (None, None, None)),
+        ((C.FRAGIL, C.PRIORITARIA), (None, None, None)),
+        ((C.REFRIGERADA,), (SEM_REFRIGERACAO, None, SEM_REFRIGERACAO)),
+        ((C.REFRIGERADA, C.FRAGIL), (SEM_REFRIGERACAO, None, SEM_REFRIGERACAO)),
+        ((C.REFRIGERADA, C.PRIORITARIA), (SEM_REFRIGERACAO, None, SEM_REFRIGERACAO)),
+        ((C.PERIGOSA,), (SEM_AUTORIZACAO, SEM_AUTORIZACAO, None)),
+        ((C.PERIGOSA, C.FRAGIL), (SEM_AUTORIZACAO, SEM_AUTORIZACAO, None)),
+        ((C.PERIGOSA, C.PRIORITARIA), (SEM_AUTORIZACAO, SEM_AUTORIZACAO, None)),
+        # as duas exigências: nenhuma área do cenário atende; em área comum só o 1º motivo aparece
+        ((C.REFRIGERADA, C.PERIGOSA), (SEM_REFRIGERACAO, SEM_AUTORIZACAO, SEM_REFRIGERACAO)),
+    ],
+)
+def test_motivo_por_combinacao_de_caracteristicas(t, caracteristicas, esperado):
+    carga = t.chegar(*caracteristicas).carga
+    obtido = tuple(
+        motivo_vaga_indisponivel(v, carga) for v in (t.vaga_comum, t.vaga_fria, t.vaga_perigosa)
+    )
+    assert obtido == esperado
+
+
+def test_motivo_da_interdicao_vem_antes_dos_da_carga(t):
+    t.recursos.alterar_interdicao(t.area_fria.id, True, "Obra")
+    carga = t.chegar(C.REFRIGERADA, C.PERIGOSA).carga
+    assert motivo_vaga_indisponivel(t.vaga_fria, carga) == "Área interditada"
+
+
+def test_motivo_de_estado_vem_antes_do_da_area(t):
+    t.vaga_comum.alterar_manutencao(True)
+    carga = t.chegar(C.REFRIGERADA).carga
+    assert motivo_vaga_indisponivel(t.vaga_comum, carga) == "Em manutenção"

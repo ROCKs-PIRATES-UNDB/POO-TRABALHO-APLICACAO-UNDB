@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adaptarFila, adaptarOperacao, adaptarPainel, adaptarRecursos, adaptarTempos, reunirOcorrencias, temposMinutos } from "./adaptadores";
+import { adaptarFila, adaptarOpcoesDeEntrada, adaptarOperacao, adaptarPainel, adaptarRecursos, adaptarTempos, reunirOcorrencias, temposMinutos } from "./adaptadores";
 import type { VagaProposta } from "@/types/terminal-proposto";
 import { itemFila, ocorrencia, operacao, painel, recursos } from "../testes/fabrica";
 
@@ -131,4 +131,22 @@ test("tempos do Terminal: sem médias do relatório e sem média por etapa (a AP
   assert.deepEqual(t, { media_por_etapa_minutos: {} });
   assert.equal("media_espera_minutos" in t, false);
   assert.equal("media_operacao_minutos" in t, false);
+});
+
+test("opções de entrada: só estruturam o que o servidor disse, na ordem recebida", () => {
+  const opcoes = adaptarOpcoesDeEntrada({
+    vagas: [
+      { vaga_id: "v-2", codigo: "V-02", area: "Câmara fria", disponivel: true, motivo: null },
+      { vaga_id: "v-1", codigo: "V-01", area: "Pátio A", disponivel: false, motivo: "Área sem refrigeração" },
+      { vaga_id: "v-3", codigo: "V-03", area: "Pátio A", disponivel: false, motivo: null },
+    ],
+  });
+  assert.deepEqual(opcoes.map((o) => o.vaga_id), ["v-2", "v-1", "v-3"]); // sem reordenar
+  assert.deepEqual(opcoes[0], { vaga_id: "v-2", codigo: "V-02", area: "Câmara fria", disponivel: true, motivo: null });
+  assert.deepEqual([opcoes[1].disponivel, opcoes[1].motivo], [false, "Área sem refrigeração"]);
+  assert.deepEqual([opcoes[2].disponivel, opcoes[2].motivo], [false, null]); // nenhum motivo inventado
+});
+
+test("opções de entrada: lista vazia continua vazia", () => {
+  assert.deepEqual(adaptarOpcoesDeEntrada({ vagas: [] }), []);
 });

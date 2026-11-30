@@ -23,7 +23,7 @@ from uuid import UUID
 
 from app.domain.alocacao import AlocadorDeRecursos, ResultadoInicio, SelecaoDeRecursos
 from app.domain.cadastro import Funcionario
-from app.domain.compatibilidade import vaga_adequada
+from app.domain.compatibilidade import motivo_vaga_indisponivel
 from app.domain.contexto import Contexto
 from app.domain.erros import ErroDeDominio, NaoEncontrado
 from app.domain.fila import FilaAtendimento, ItemFila, PoliticaFila
@@ -57,8 +57,9 @@ class ServicoDominioTerminal:
     ) -> Vaga:
         operacao.verificar_liberada_para_entrada()
         vaga = self.recursos.obter_vaga(vaga_id)
-        if not vaga_adequada(vaga, operacao.carga):
-            raise ErroDeDominio("Vaga indisponível ou inadequada para a carga.")
+        motivo = motivo_vaga_indisponivel(vaga, operacao.carga)
+        if motivo is not None:
+            raise ErroDeDominio(f"Vaga indisponível ou inadequada para a carga. Motivo: {motivo}.")
         operacao.registrar_entrada_no_patio(ctx, responsavel.id)
         vaga.ocupar(operacao.id)
         return vaga

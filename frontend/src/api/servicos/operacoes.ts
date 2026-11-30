@@ -14,6 +14,7 @@ import type {
   OperacaoResposta,
   OperacaoResumo,
   OperacoesAnterioresResposta,
+  OpcoesDeEntradaResposta,
   PrevisaoResposta,
 } from "../contrato";
 
@@ -66,6 +67,14 @@ export const registrarInspecao = (id: string, dados: InspecaoEntrada) =>
 
 export const autorizarEntrada = (id: string, dados: EntradaNoPatioEntrada) =>
   api.post<OperacaoResposta>(`${base(id)}/yard-entry`, dados);
+
+/**
+ * Vagas e se a carga desta operação pode entrar em cada uma agora (com o motivo quando não pode).
+ * Só leitura e sem reserva: quem decide é `autorizarEntrada`. 409 se a operação não está
+ * liberada para entrada.
+ */
+export const opcoesDeEntrada = (id: string, signal?: AbortSignal) =>
+  api.get<OpcoesDeEntradaResposta>(`${base(id)}/yard-entry-options`, { signal });
 
 /** Só OPERADOR. Quando faltar recurso a resposta é 200 com `iniciada=false`. */
 export const iniciarOperacao = (id: string) => api.post<InicioResposta>(`${base(id)}/start`);

@@ -42,7 +42,7 @@ Todos os 30 endpoints do OpenAPI têm função em `src/api/servicos/`. Consumido
 O Front não calcula nem inventa estes dados; as telas os omitem ou mostram "—".
 
 - **Ocorrências globais**: resolvido na Etapa 6.2 com `GET /occurrences` (ver "Ocorrências globais" abaixo). Limites remanescentes: o recurso afetado vem só por tipo (sem o código) e não há nome do responsável pela resolução, só o id.
-- **Docas compatíveis** para uma operação (a seleção de vaga na entrada lista todas; o servidor valida e responde 409).
+- **Docas compatíveis** para uma operação (não há consulta; o servidor valida ao iniciar). Para a **vaga** na entrada existe `yard-entry-options` (ver "Vagas compatíveis na entrada").
 - **Motivo de espera**, **restrição de doca**, **previsão de fim de manutenção**, **título e métrica de ocorrência**, **operações afetadas**, **duração estimada**, **média por etapa** e **tipos compatíveis por equipamento**.
 - **Funcionários**: `/employees` é só do ADMINISTRADOR; os demais perfis veem apenas o próprio nome em "Registrado por".
 - **Interrupção** não aceita "recurso envolvido".
@@ -120,6 +120,19 @@ O campo **Descrição da carga** do formulário de chegada oferece descrições 
 - **Interação:** reaproveita `CampoComSugestoes` sem alterações (setas circulares, Enter só com opção destacada, Esc fecha só a lista, Tab fecha sem selecionar, mouse e toque sem perder o foco, ARIA de combobox).
 - **Arquivos:** `lib/descricoes-de-carga.ts` (filtro, corte e carregador com cancelamento), hook `components/terminal/use-descricoes-de-carga.ts`, serviço em `api/servicos/operacoes.ts`, integração em `form-chegada.tsx`, com testes.
 
+## Vagas compatíveis na entrada
+
+Ao autorizar a entrada, o seletor de vaga mostra o que o servidor diz sobre cada vaga **para a carga daquela operação**: as que não servem aparecem desabilitadas, com o motivo no texto da opção. O front não decide nada disso.
+
+- **Endpoint:** `GET /operations/{id}/yard-entry-options` (`operacoesApi.opcoesDeEntrada`, aceita `AbortSignal`), só leitura e sem trava. Resposta `{ vagas: [{ vaga_id, codigo, area, disponivel, motivo }] }`; `motivo` é o **primeiro** motivo do domínio (`Ocupada`, `Em manutenção`, `Indisponível`, `Área interditada`, `Área sem refrigeração`, `Área não autorizada para carga perigosa`) e `null` quando `disponivel`. Mesma permissão de autorizar a entrada (401/403/404); **409** se a operação não está liberada para entrada.
+- **Autoridade:** a lista é um retrato. Quem decide é `POST .../yard-entry`, que revalida sob trava e pode recusar (409) se algo mudou. O texto do 409 agora traz o motivo (`Vaga indisponível ou inadequada para a carga. Motivo: Ocupada.`) e é mostrado como vem.
+- **Quando carrega:** ao abrir o formulário de entrada (`useOpcoesDeEntrada`), **só para aquela operação**; não há consulta para todas as operações na montagem do terminal. Relê em silêncio quando o terminal é atualizado e depois de um 409. Trocar de operação ou fechar cancela a consulta e descarta a resposta tardia.
+- **Seleção:** vem marcada a primeira vaga **compatível** (nunca uma desabilitada); se a escolhida deixa de servir após uma releitura, cai na primeira compatível. Sem nenhuma, nada fica marcado, o seletor mostra "Nenhuma vaga compatível", a mensagem explica e **Autorizar entrada** fica desabilitado.
+- **Carregando e falha:** enquanto consulta, aviso no lugar do seletor (nada de opções antigas, e confirmar fica desabilitado). Se a consulta falha, mensagem com **Tentar novamente**; as vagas **não** são liberadas por falta de resposta.
+- **Teclado e acessibilidade:** `<select>` nativo (`CampoSelecao`), com `<option disabled>`: setas e digitação pulam as desabilitadas, o leitor de tela as lê como indisponíveis e o motivo está no texto, não na cor.
+- **O botão "Próximo passo":** não depende mais de saber se há vaga (isso exigiria consultar todas as operações); abre o formulário, que mostra o estado.
+- **Arquivos:** `lib/opcoes-de-entrada.ts` (rótulos, vaga marcada, carregador com cancelamento), `components/terminal/campo-de-vaga.tsx` (estados do seletor), hook `use-opcoes-de-entrada.ts`, adaptador `adaptarOpcoesDeEntrada` e serviço em `api/servicos/operacoes.ts`, com testes ao lado.
+
 ## Observações sobre o contrato
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.
@@ -128,6 +141,6 @@ O campo **Descrição da carga** do formulário de chegada oferece descrições 
 ## Testes
 
 - `npm test`: 97 unitários (cliente HTTP, erros, sessão, adaptadores, permissões, validação, ações, modelo, rótulos). Mocks de `fetch` ficam só em `src/testes/`.
-- `npm run test:integracao`: 36 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, **matriz função × ação: o que a UI oferece coincide com o que o servidor aceita**, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins e placas únicos por execução; pode ser repetido) e **não** deve ser apontado para um banco de produção.
+- `npm run test:integracao`: 44 testes contra o back-end real em PostgreSQL (login, `/auth/me`, 401/403/409, **matriz função × ação: o que a UI oferece coincide com o que o servidor aceita**, fluxo completo chegada→liberação, retomada, ocorrências, manutenção/interdição, fila, relatório, funcionários, `carregarRespostas` + `montarTerminal`). Variáveis: `NEXT_PUBLIC_API_URL`, `TESTE_ADMIN_LOGIN`, `TESTE_ADMIN_SENHA`. Cria funcionários e operações próprios (logins e placas únicos por execução; pode ser repetido) e **não** deve ser apontado para um banco de produção.
 - `tests-e2e/`: roteiros no navegador (Playwright) contra o servidor real, fora de `npm test` e do CI; ver `tests-e2e/README.md`. Resultado da Etapa 6.1 em `docs/validacao-e2e-etapa-6-1.md`; da 6.2 em `ocorrencias-globais.js` (ver `../server/docs/etapa-6-2-ocorrencias-globais.md`).
 - Não coberto por testes automatizados no CI: renderização dos componentes (não há testes de componente no projeto); essa camada é verificada pelos roteiros E2E.

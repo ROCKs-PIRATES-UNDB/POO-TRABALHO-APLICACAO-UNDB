@@ -9,11 +9,12 @@ import {
   Play,
   RotateCw,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { operacoesApi, type PrevisaoResposta } from "@/api";
-import { mensagemDeErro } from "@/api/erros";
+import { ErroApi, mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
 import { acoesDisponiveis, type AcaoPrincipal } from "@/auth/permissoes";
+import { vagaMarcada } from "@/lib/opcoes-de-entrada";
 import { ROTULO_IMPACTO, ROTULO_TIPO_OCORRENCIA, etapaLonga, recursosDaOperacao } from "@/lib/terminal";
 import type { TerminalCarregado } from "@/lib/terminal-contexto";
 import { avisar } from "@/store/avisos";
@@ -21,8 +22,10 @@ import { useAcoes, useFotoTerminal } from "@/store/use-terminal";
 import type { ImpactoOcorrencia, Operacao, SeveridadeOcorrencia, TipoOcorrencia } from "@/types/terminal";
 import { Nota, Rodape, useResponsavel } from "./acao-form";
 import { BotaoAcao } from "./actions";
+import { CampoDeVaga } from "./campo-de-vaga";
 import { CampoAreaTexto, CampoSelecao, Erro, Escolha, GrupoEscolha } from "./campos";
 import { Dialogo } from "./dialogo";
+import { useOpcoesDeEntrada } from "./use-opcoes-de-entrada";
 
 type T = TerminalCarregado;
 
@@ -156,13 +159,15 @@ function FormInspecao({ op, fechar }: { op: Operacao; fechar: () => void }) {
 
 /* ---------- Autorizar entrada ---------- */
 
-function FormEntrada({ op, t, fechar }: { op: Operacao; t: T; fechar: () => void }) {
+function FormEntrada({ op, fechar }: { op: Operacao; fechar: () => void }) {
   const { executar } = useAcoes();
-  const vagas = useMemo(() => t.entrada.find((x) => x.operacao_id === op.id)?.vagas ?? [], [t.entrada, op.id]);
-  const livres = vagas.filter((v) => v.disponivel);
-  const [vagaId, setVagaId] = useState(livres[0]?.vaga_id ?? "");
+  const { estado, recarregar } = useOpcoesDeEntrada(op.id);
+  const [escolhida, setEscolhida] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const responsavel = useResponsavel();
+  const vagas = estado.status === "pronto" ? estado.vagas : [];
+  // Nunca uma vaga desabilitada: se a escolhida deixa de servir (ex.: após recarregar), cai na primeira compatível.
+  const vagaId = vagaMarcada(vagas, escolhida);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -174,6 +179,8 @@ function FormEntrada({ op, t, fechar }: { op: Operacao; t: T; fechar: () => void
       fechar();
     } catch (x) {
       setErro(mensagemDeErro(x, "Não foi possível autorizar a entrada. Tente novamente."));
+      // 409: algo mudou depois da consulta; relê para não deixar a pessoa com opções obsoletas.
+      if (x instanceof ErroApi && x.status === 409) recarregar(true);
     }
   }
 
@@ -184,17 +191,11 @@ function FormEntrada({ op, t, fechar }: { op: Operacao; t: T; fechar: () => void
           <Erro>{erro}</Erro>
         </div>
       )}
-      <CampoSelecao
-        rotulo="Vaga no pátio"
-        value={vagaId}
-        onChange={(e) => setVagaId(e.target.value)}
-        autoFocus
-        dica={`${livres.length} ${livres.length === 1 ? "vaga livre" : "vagas livres"}. O sistema confere se a vaga é adequada à carga ao confirmar.`}
-        opcoes={vagas.map((v) => ({
-          valor: v.vaga_id,
-          rotulo: v.disponivel ? `${v.codigo} · ${v.area}` : `${v.codigo} · ${v.motivo}`,
-          desabilitada: !v.disponivel,
-        }))}
+      <CampoDeVaga
+        estado={estado}
+        vagaId={vagaId}
+        aoEscolher={setEscolhida}
+        aoTentarNovamente={() => recarregar()}
       />
       <Rodape responsavel={responsavel} confirmar="Autorizar entrada" desabilitado={!vagaId} />
     </form>
@@ -679,8 +680,6 @@ export function AcoesOperacao({ op, t }: { op: Operacao; t: T }) {
   const fechar = () => setAberto(null);
   const rec = recursosDaOperacao(op, t.idx);
   const retomada = acao === "start" && ehRetomada(op);
-  const vagas = acao === "yard-entry" ? (t.entrada.find((x) => x.operacao_id === op.id)?.vagas ?? []) : [];
-  const semVaga = acao === "yard-entry" && !vagas.some((v) => v.disponivel);
   const esperandoRecurso = acao === "start" && op.estado === "AGUARDANDO_RECURSO" && !!a && !a.completa;
 
   let titulo = acao ? TEXTOS[acao].titulo : "";
@@ -740,17 +739,12 @@ export function AcoesOperacao({ op, t }: { op: Operacao; t: T }) {
               variante="primary"
               tamanho="lg"
               onClick={() => setAberto(acao)}
-              disabled={semVaga || esperandoRecurso}
+              disabled={esperandoRecurso}
             >
               {botao}
             </BotaoAcao>
           ) : (
             <p className="text-xs text-t2">Esta etapa é realizada por outra função. Sua função não tem permissão para executá-la.</p>
-          )}
-          {acaoPermitida && semVaga && (
-            <p className="text-xs text-t2">
-              Nenhuma vaga livre é compatível com esta carga no momento. A entrada fica disponível quando uma vaga for liberada.
-            </p>
           )}
         </>
       )}
@@ -794,7 +788,7 @@ export function AcoesOperacao({ op, t }: { op: Operacao; t: T }) {
       >
         {aberto === "documentation" && <FormDocumentacao op={op} fechar={fechar} />}
         {aberto === "inspection" && <FormInspecao op={op} fechar={fechar} />}
-        {aberto === "yard-entry" && <FormEntrada op={op} t={t} fechar={fechar} />}
+        {aberto === "yard-entry" && <FormEntrada op={op} fechar={fechar} />}
         {aberto === "start" && <FormIniciar op={op} fechar={fechar} />}
         {aberto === "finish" && <FormConcluir op={op} t={t} fechar={fechar} />}
         {aberto === "release" && <FormLiberar op={op} fechar={fechar} />}

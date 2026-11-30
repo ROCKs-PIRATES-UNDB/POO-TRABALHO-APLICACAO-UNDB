@@ -321,6 +321,18 @@ export interface OcorrenciasResposta {
   total: number;
 }
 
+export interface OpcaoDeVagaResposta {
+  area: string;
+  codigo: string;
+  disponivel: boolean;
+  motivo: string | null;
+  vaga_id: string;
+}
+
+export interface OpcoesDeEntradaResposta {
+  vagas: OpcaoDeVagaResposta[];
+}
+
 export interface OperacaoAnteriorResposta {
   cancelada: boolean;
   chegada_em: string;

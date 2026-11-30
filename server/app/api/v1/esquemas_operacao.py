@@ -18,7 +18,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.application.casos_de_uso import ResultadoDaChegada, ResultadoDoInicio, VisaoDaOperacao
+from app.application.casos_de_uso import (
+    OpcaoDeVaga,
+    ResultadoDaChegada,
+    ResultadoDoInicio,
+    VisaoDaOperacao,
+)
 from app.domain.alocacao import SelecaoDeRecursos
 from app.domain.recursos import Doca, Equipamento, Vaga
 from app.domain.registros import EventoHistorico, Inspecao, Ocorrencia
@@ -146,6 +151,40 @@ class DescricoesDeCargaResposta(BaseModel):
     frequente para a menos (grafia original mais recente). Lista vazia (HTTP 200) sem histórico."""
 
     descricoes: list[str]
+
+
+class OpcaoDeVagaResposta(BaseModel):
+    """Uma vaga para a operação consultada. ``disponivel`` vale para a CARGA desta operação, agora
+    (não é só "fisicamente livre"); ``motivo`` é o primeiro motivo do domínio, ``null`` quando
+    disponível."""
+
+    vaga_id: UUID
+    codigo: str
+    area: str
+    disponivel: bool
+    motivo: str | None
+
+
+class OpcoesDeEntradaResposta(BaseModel):
+    """Resultado de ``GET /operations/{id}/yard-entry-options``. Retrato sem trava: a autoridade
+    final é ``POST .../yard-entry``, que pode recusar (409) se algo mudou depois."""
+
+    vagas: list[OpcaoDeVagaResposta]
+
+
+def opcoes_de_entrada_resposta(opcoes: list[OpcaoDeVaga]) -> OpcoesDeEntradaResposta:
+    return OpcoesDeEntradaResposta(
+        vagas=[
+            OpcaoDeVagaResposta(
+                vaga_id=o.vaga_id,
+                codigo=o.codigo,
+                area=o.area,
+                disponivel=o.disponivel,
+                motivo=o.motivo,
+            )
+            for o in opcoes
+        ]
+    )
 
 
 class CargaResposta(BaseModel):

@@ -30,20 +30,12 @@ test("monta o terminal a partir das respostas da API", () => {
   assert.equal(t.funcionarios[0].nome, "Marina");
 });
 
-test("entrada: lista as vagas com fatos do estado atual, sem decidir compatibilidade", () => {
+test("o terminal não monta vagas de entrada: compatibilidade vem do servidor, por operação", () => {
+  // Operação em AGUARDANDO_ENTRADA (op-3) e vagas ocupadas/em manutenção existem, mas nenhuma
+  // lista de vagas por operação é calculada aqui (`GET /operations/{id}/yard-entry-options`).
   const t = montarTerminal(base(), agora);
-  assert.equal(t.entrada.length, 1);
-  assert.equal(t.entrada[0].operacao_id, "op-3");
-  const vagas = t.entrada[0].vagas;
-  assert.deepEqual(vagas.map((v) => v.codigo), ["V01", "V02", "V10"]);
-  assert.deepEqual(vagas.map((v) => [v.disponivel, v.motivo]), [[true, null], [false, "Ocupada"], [false, "Em manutenção"]]);
-});
-
-test("vaga livre em área interditada aparece como indisponível", () => {
-  const r = base();
-  r.recursos = recursos({ areas: [{ id: "area-1", nome: "Pátio A", autorizada_carga_perigosa: false, refrigerada: false, interditada: true, motivo_interdicao: "Piso" }] });
-  const v = montarTerminal(r, agora).entrada[0].vagas.find((x) => x.codigo === "V01")!;
-  assert.deepEqual([v.disponivel, v.motivo], [false, "Área interditada"]);
+  assert.equal(t.operacoes.some((o) => o.estado === "AGUARDANDO_ENTRADA"), true);
+  assert.equal("entrada" in t, false);
 });
 
 test("a fila usa a carga da operação quando conhecida", () => {

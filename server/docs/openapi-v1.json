@@ -1705,6 +1705,65 @@
         "title": "OcorrenciasResposta",
         "type": "object"
       },
+      "OpcaoDeVagaResposta": {
+        "description": "Uma vaga para a operação consultada. ``disponivel`` vale para a CARGA desta operação, agora\n(não é só \"fisicamente livre\"); ``motivo`` é o primeiro motivo do domínio, ``null`` quando\ndisponível.",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "disponivel": {
+            "title": "Disponivel",
+            "type": "boolean"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "vaga_id": {
+            "format": "uuid",
+            "title": "Vaga Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vaga_id",
+          "codigo",
+          "area",
+          "disponivel",
+          "motivo"
+        ],
+        "title": "OpcaoDeVagaResposta",
+        "type": "object"
+      },
+      "OpcoesDeEntradaResposta": {
+        "description": "Resultado de ``GET /operations/{id}/yard-entry-options``. Retrato sem trava: a autoridade\nfinal é ``POST .../yard-entry``, que pode recusar (409) se algo mudou depois.",
+        "properties": {
+          "vagas": {
+            "items": {
+              "$ref": "#/components/schemas/OpcaoDeVagaResposta"
+            },
+            "title": "Vagas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "vagas"
+        ],
+        "title": "OpcoesDeEntradaResposta",
+        "type": "object"
+      },
       "OperacaoAnteriorResposta": {
         "description": "Uma operação já liberada da placa. ``estado`` é sempre ``FINALIZADO``; o resultado é\n``cancelada`` (concluída quando falso).",
         "properties": {
@@ -4553,6 +4612,55 @@
           }
         ],
         "summary": "Autorizar a entrada no pátio (ocupa a vaga informada)",
+        "tags": [
+          "Operações"
+        ]
+      }
+    },
+    "/api/v1/operations/{operacao_id}/yard-entry-options": {
+      "get": {
+        "description": "Retrato sem trava, para a tela desabilitar o que não serve e dizer por quê. Quem decide é\n``POST .../yard-entry``. 409 se a operação não está liberada para entrada.",
+        "operationId": "opcoes_de_entrada_api_v1_operations__operacao_id__yard_entry_options_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operacao Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpcoesDeEntradaResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Vagas e se a carga desta operação pode entrar em cada uma agora (só leitura)",
         "tags": [
           "Operações"
         ]

@@ -29,6 +29,7 @@ from app.api.v1.deps import (
     get_liberar_caminhao,
     get_listar_descricoes_de_carga,
     get_listar_detalhes_das_operacoes_ativas,
+    get_listar_opcoes_de_entrada,
     get_listar_operacoes_anteriores,
     get_previsao_de_alocacao,
     get_registrar_chegada,
@@ -47,10 +48,12 @@ from app.api.v1.esquemas_operacao import (
     InicioResposta,
     InspecaoEntrada,
     InterrupcaoEntrada,
+    OpcoesDeEntradaResposta,
     OperacaoResposta,
     PrevisaoResposta,
     chegada_resposta,
     inicio_resposta,
+    opcoes_de_entrada_resposta,
     operacao_resposta,
     previsao_resposta,
 )
@@ -72,6 +75,7 @@ from app.application.casos_de_uso import (
     LiberarCaminhao,
     ListarDescricoesDeCarga,
     ListarDetalhesDasOperacoesAtivas,
+    ListarOpcoesDeEntrada,
     ListarOperacoesAnteriores,
     PrevisaoDeAlocacao,
     RegistrarChegada,
@@ -237,6 +241,21 @@ def autorizar_entrada(
         )
     )
     return operacao_resposta(visao)
+
+
+@router.get(
+    "/{operacao_id}/yard-entry-options",
+    response_model=OpcoesDeEntradaResposta,
+    summary="Vagas e se a carga desta operação pode entrar em cada uma agora (só leitura)",
+)
+def opcoes_de_entrada(
+    operacao_id: UUID,
+    usuario: Usuario,
+    caso: Annotated[ListarOpcoesDeEntrada, Depends(get_listar_opcoes_de_entrada)],
+) -> OpcoesDeEntradaResposta:
+    """Retrato sem trava, para a tela desabilitar o que não serve e dizer por quê. Quem decide é
+    ``POST .../yard-entry``. 409 se a operação não está liberada para entrada."""
+    return opcoes_de_entrada_resposta(caso.executar(operacao_id, usuario.id))
 
 
 # --- B6: execução -----------------------------------------------------------------------------

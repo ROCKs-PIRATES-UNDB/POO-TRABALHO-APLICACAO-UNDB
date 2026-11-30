@@ -11,6 +11,7 @@ import type {
   EquipamentoStatus,
   ItemDaFila,
   OcorrenciaResposta,
+  OpcoesDeEntradaResposta,
   OperacaoResposta,
   PainelResposta,
   RecursosResposta,
@@ -31,6 +32,7 @@ import type {
   EtapaFluxo,
   ItemFilaProposto,
   OcorrenciaProposta,
+  OpcaoVaga,
   OperacaoProposta,
   RecursosProposta,
   VagaProposta,
@@ -283,6 +285,19 @@ export function adaptarPainel(p: PainelResposta, finalizadosHoje: number): Dashb
     finalizados_hoje: finalizadosHoje,
   };
 }
+
+/**
+ * Vagas da entrada de uma operação, na ordem do servidor. Só estrutura os campos: quem decide se a
+ * vaga serve à carga, e por quê, é o servidor (`disponivel`/`motivo`).
+ */
+export const adaptarOpcoesDeEntrada = (r: OpcoesDeEntradaResposta): OpcaoVaga[] =>
+  r.vagas.map((v) => ({
+    vaga_id: v.vaga_id,
+    codigo: v.codigo,
+    area: v.area,
+    disponivel: v.disponivel,
+    motivo: v.motivo,
+  }));
 
 export const adaptarTempos = (): RelatorioTempos => ({ media_por_etapa_minutos: {} });
 
