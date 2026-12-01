@@ -47,3 +47,6 @@ CLAUDE.md
 # Artefatos locais de trabalho (diffs/patches temporarios) e capturas dos roteiros E2E
 *.patch
 /tests-e2e/shots/
+
+# Modelo de configuracao versionado (os demais .env* continuam ignorados)
+!.env.example
