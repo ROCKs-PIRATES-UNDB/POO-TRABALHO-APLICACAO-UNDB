@@ -247,7 +247,7 @@ class CarregarDemonstracaoCompleta:
                 {"V-01", "V-02", "V-03", "V-04", "V-06", "V-08", "V-09"},
             ),
             "vagas em manutenção": (manutencao(recursos.vagas, "codigo"), {"V-11"}),
-            "docas ocupadas": (ocupadas(recursos.docas, "codigo"), {"D-01", "D-03", "D-04"}),
+            "docas ocupadas": (ocupadas(recursos.docas, "codigo"), {"D-02", "D-03", "D-04"}),
             "docas em manutenção": (manutencao(recursos.docas, "codigo"), {"D-07"}),
             "equipamentos ocupados": (
                 ocupadas(recursos.equipamentos, "nome"),

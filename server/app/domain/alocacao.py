@@ -6,8 +6,10 @@ não há como sobrar recurso preso por uma operação que não chegou a começar
 
 A escolha é determinística: vaga atual da operação (se ainda serve) ou a primeira vaga livre
 adequada na ordem de preferência (M8.2: as de área sem característica especial vêm antes, ver
-``vagas_em_ordem_de_preferencia``); primeira doca adequada; primeiro equipamento compatível, na
-ordem em que ``Recursos`` guarda a lista.
+``vagas_em_ordem_de_preferencia``); primeira doca adequada na ordem de preferência (área sem
+característica especial primeiro e, dentro do nível, doca do tipo da operação antes da sem tipo, ver
+``docas_em_ordem_de_preferencia``); primeiro equipamento compatível, na ordem em que ``Recursos``
+guarda a lista.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from app.domain.cadastro import Funcionario
 from app.domain.compatibilidade import (
     area_adequada,
     doca_adequada,
+    docas_em_ordem_de_preferencia,
     equipamento_compativel,
     vaga_adequada,
     vagas_em_ordem_de_preferencia,
@@ -77,7 +80,14 @@ class AlocadorDeRecursos:
             )
         return SelecaoDeRecursos(
             vaga=vaga,
-            doca=next((d for d in recursos.docas if doca_adequada(d, carga, tipo)), None),
+            doca=next(
+                (
+                    d
+                    for d in docas_em_ordem_de_preferencia(recursos.docas, tipo)
+                    if doca_adequada(d, carga, tipo)
+                ),
+                None,
+            ),
             equipamento=next(
                 (e for e in recursos.equipamentos if equipamento_compativel(e, carga, tipo)), None
             ),

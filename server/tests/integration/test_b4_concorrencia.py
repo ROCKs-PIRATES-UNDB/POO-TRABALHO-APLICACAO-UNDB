@@ -54,7 +54,7 @@ def _ctx(minutos: float) -> Contexto:
 def _disputa(fabrica, quantas: int = 2):
     """Terminal gravado com ``quantas`` operações COMUM no pátio, disputando 1 doca elegível.
 
-    Pela regra de compatibilidade (D6 ainda aberta), carga comum serve a qualquer área que não
+    Pela regra de compatibilidade, carga comum serve a qualquer área que não
     esteja interditada; por isso D-02 e D-03 entram em manutenção e só D-01 fica elegível. Há uma
     vaga comum por operação (a disputa é pela doca, não pela vaga).
     """

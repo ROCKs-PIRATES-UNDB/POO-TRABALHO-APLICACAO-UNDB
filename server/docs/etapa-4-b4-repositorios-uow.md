@@ -241,7 +241,7 @@ Hipóteses de design desta etapa (a validar com Elcio/Jhonata):
 6. **`Ocorrencia.operacao_id` ausente** no domínio assume a operação que a contém.
 7. **`PoliticaFila` do domínio não tem `definida_em`/`definida_por`**; o repositório recebe esses valores como parâmetros ao `definir`.
 8. Leituras fora de `operando()` (consultas simples) não marcam a UoW como falha; só escritas/bloqueios marcam.
-9. Carga comum serve a qualquer área **não interditada** (inclusive câmara fria e área de perigosos) pela regra atual de compatibilidade (D6 aberta). Achado do teste de concorrência: para criar disputa real foi preciso pôr as outras docas em manutenção. **Não alterei a regra**, mas vale confirmar se é isso mesmo que a operação quer.
+9. Carga comum serve a qualquer área **não interditada** (inclusive câmara fria e área de perigosos) pela regra atual de compatibilidade. Achado do teste de concorrência: para criar disputa real foi preciso pôr as outras docas em manutenção. **Não alterei a regra**, mas vale confirmar se é isso mesmo que a operação quer. *Resolvido em 01/12/2026: áreas autorizadas para perigosa são compartilháveis com carga comum (Alternativa B), com preferência pelas vagas convencionais (M8.2).*
 
 ## 14. Arquivos criados e modificados
 

@@ -19,7 +19,7 @@ O controle do terminal era feito por planilhas e mensagens entre funcionários, 
 ## Principais funcionalidades
 
 - **Fluxo do caminhão em 8 etapas:** aguardando documentação → aguardando inspeção → aguardando entrada → no pátio → aguardando recurso → em operação → aguardando liberação → finalizado.
-- **Chegada, triagem e entrada:** registro da chegada (motorista, caminhão, transportadora, carga, tipo carga/descarga), validação de documentação, inspeção e entrada em uma vaga compatível com a carga.
+- **Chegada, triagem e entrada:** registro da chegada (motorista, caminhão, transportadora, carga, tipo carga/descarga), validação de documentação, inspeção e entrada em uma vaga compatível com a carga. Carga perigosa só entra em área autorizada e carga refrigerada, em área refrigerada; as áreas autorizadas para perigosa são compartilháveis, então a carga comum também pode usá-las, mas as vagas convencionais têm preferência. Na escolha da doca, áreas sem característica especial vêm antes e, no mesmo nível, a doca do tipo da operação (carga ou descarga) vem antes da doca sem tipo.
 - **Fila de atendimento por prioridade:** pontuação por característica da carga (prioritária 100, perigosa 50, refrigerada 30, frágil 20, comum 0) mais 0,5 ponto por minuto de espera; empate pela chegada mais antiga.
 - **Alocação atômica de recursos:** vaga, doca e equipamento compatíveis com a carga são reservados juntos; sem o conjunto completo, a operação fica aguardando recurso, sem reserva parcial. Há prévia da alocação.
 - **Execução:** iniciar/retomar, interromper, cancelar, finalizar e liberar, cada uma registrada no histórico (append-only), com o responsável.

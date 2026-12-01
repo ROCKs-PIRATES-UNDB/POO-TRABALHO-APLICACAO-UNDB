@@ -13,12 +13,24 @@ fazem, e os dois coincidem:
 - **Equipamento**: ``DISPONIVEL``, com o tipo da operação (carga/descarga) entre os compatíveis e,
   se a carga é frágil, que aceite carga frágil.
 
-D5 e D6 permanecem abertas (ver relatório da B2): nada além disso foi assumido.
+D5 (equipamentos genéricos, sem tipo de equipamento) e D6 (carga refrigerada rígida: só em vaga ou
+doca de área refrigerada, sem prazo de tolerância e sem estado novo) estão aprovadas e são o que
+esta regra implementa: nada além disso foi assumido.
+
+**Áreas de carga perigosa são compartilháveis (decisão de negócio aprovada em 01/12/2026,
+Alternativa B).** Estar autorizada para carga perigosa permite receber carga perigosa; não reserva
+a área a ela. A carga comum pode ocupar vagas dessas áreas (e das refrigeradas) quando não há vaga
+convencional livre. Já a carga perigosa continua restrita às áreas autorizadas, sem exceção.
 
 **Preferência (M8.2)** é outra coisa: não decide se a vaga serve, só a ORDEM entre as que servem.
 Vagas de áreas sem característica especial vêm antes das de áreas refrigeradas ou autorizadas
 para carga perigosa, para não gastar as especiais enquanto há comuns livres. Nada fica proibido
 por isso: sem vaga comum livre, as especiais compatíveis continuam disponíveis.
+
+**Preferência de docas** (decisão de negócio aprovada em 01/12/2026): mesma ideia, em dois níveis.
+Primeiro a área (sem característica especial antes das especiais); dentro do nível, a doca cujo tipo
+é o da operação antes da doca sem tipo. Também só ordena: doca sem tipo continua elegível, e as
+especiais continuam disponíveis como alternativa.
 """
 
 from __future__ import annotations
@@ -79,6 +91,28 @@ def vagas_em_ordem_de_preferencia(vagas: Iterable[Vaga]) -> list[Vaga]:
     política de preferência: a lista de opções de entrada e o alocador automático a usam.
     """
     return sorted(vagas, key=lambda v: (especificidade_da_area(v.area), v.codigo, v.id))
+
+
+def docas_em_ordem_de_preferencia(docas: Iterable[Doca], tipo: TipoOperacao) -> list[Doca]:
+    """As docas da mais à menos preferível para uma operação do ``tipo``, SEM filtrar nenhuma.
+
+    Critérios, nesta ordem: (1) área sem característica especial antes de área refrigerada ou
+    autorizada para carga perigosa (mesma ``especificidade_da_area`` das vagas); (2) dentro do mesmo
+    nível de área, doca com o tipo da operação antes de doca sem tipo; (3) código da doca (ordem
+    binária, a do banco) e, por último, o id. Só ordena: a elegibilidade continua sendo
+    ``doca_adequada`` (doca livre, área adequada, tipo igual ou sem tipo); doca sem tipo segue
+    elegível e é usada quando não há preferível. Doca de tipo contrário nunca serve, e isso é
+    ``tipo_da_doca_serve``, não esta ordem.
+    """
+    return sorted(
+        docas,
+        key=lambda d: (
+            especificidade_da_area(d.area),
+            0 if d.tipo is tipo else 1,
+            d.codigo,
+            d.id,
+        ),
+    )
 
 
 def tipo_da_doca_serve(doca: Doca, tipo: TipoOperacao) -> bool:

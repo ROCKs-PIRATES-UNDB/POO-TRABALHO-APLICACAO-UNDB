@@ -101,7 +101,8 @@ def test_jornada_completa_sobre_os_recursos_de_demonstracao(fabrica, engine):
         == 200
     )
     ini = http.post(f"{BASE}/{op['id']}/start", headers=ope).json()
-    assert ini["iniciada"] is True and ini["doca"]["codigo"] == "D-01"
+    # descarga comum: D-02 (Pátio A, tipo descarga) antes de D-01 (Pátio A, sem tipo)
+    assert ini["iniciada"] is True and ini["doca"]["codigo"] == "D-02"
     assert (
         http.post(f"{BASE}/{op['id']}/finish", headers=ope).json()["estado"]
         == "AGUARDANDO_LIBERACAO"

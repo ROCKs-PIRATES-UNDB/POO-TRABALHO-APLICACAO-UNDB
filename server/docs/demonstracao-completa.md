@@ -195,8 +195,11 @@ Entre com o login indicado. Estados e placas valem para o retrato logo após a c
   confirmações exigidas: três cargas seguidas deixaram os mesmos ids e totais, e o banco original do
   projeto não foi tocado. Isso não cobre o fluxo completo de operações (chegada → liberação) nem o
   Front contra essa API dentro de contêiner (ver os READMEs).
-- A conferência visual no navegador e as decisões abertas de negócio (por exemplo, a M8.2: carga
-  comum em áreas especiais) não fazem parte deste comando.
+- A conferência visual no navegador não faz parte deste comando.
+- Regra da demonstração: as áreas autorizadas para carga perigosa são compartilháveis. Uma carga
+  comum só usa vagas especiais quando não há vaga convencional livre; carga perigosa continua
+  restrita às áreas autorizadas. As docas seguem preferência parecida: áreas sem característica
+  especial antes das especiais e, dentro do nível, doca do tipo da operação antes da doca sem tipo.
 
 ## Ambiente limpo (sem comandos destrutivos automáticos)
 

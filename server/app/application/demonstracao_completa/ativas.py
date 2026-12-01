@@ -11,7 +11,7 @@ registrar uma nova chegada de caminhão já conhecido. O caminhão 0 é o recorr
 histórico) e está chegando para a 23ª.
 
 Estado final dos recursos (conferido pelos testes): vagas V-01, V-02, V-03, V-04, V-06, V-08 e V-09
-ocupadas, V-11 em manutenção, V-13 e V-14 em área interditada; docas D-01, D-03 e D-04 ocupadas e
+ocupadas, V-11 em manutenção, V-13 e V-14 em área interditada; docas D-02, D-03 e D-04 ocupadas e
 D-07 em manutenção; Empilhadeira 1 em manutenção (quebrou), Empilhadeira 2 (a única que aceita
 carga frágil), Empilhadeira 3 e Guindaste ocupados.
 """
@@ -128,7 +128,7 @@ def construir_ativas(roteiro: Roteiro, agora: datetime) -> list[Viagem]:
     )
     ativas.append(v)
 
-    # --- C5: frágil em operação (ocupa D-01 e a Empilhadeira 2) ---------------------------------
+    # --- C5: frágil em operação (ocupa D-02 e a Empilhadeira 2) ---------------------------------
     v = _viagem("C5", 9, 8, "Bebidas engarrafadas")
     t = trilha(v, 300).chegar("recepcao2")
     t.entrar("recepcao2", vaga="V-02", depois=15).iniciar("operador2", depois=15)
@@ -142,7 +142,7 @@ def construir_ativas(roteiro: Roteiro, agora: datetime) -> list[Viagem]:
     )
     ativas.append(v)
 
-    # --- C12: descarga concluída aguardando liberação, com ocorrência aberta (D-02, Emp. 3) -----
+    # --- C12: descarga concluída aguardando liberação, com ocorrência aberta (D-01, Emp. 3) -----
     v = _viagem("C12", 13, 5, "Fertilizante NPK a granel")
     t = trilha(v, 260).chegar("recepcao1")
     t.entrar("recepcao1", vaga="V-07", depois=10).iniciar("operador2", depois=15)
