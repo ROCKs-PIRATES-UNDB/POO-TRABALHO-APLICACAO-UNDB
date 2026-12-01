@@ -191,7 +191,10 @@ Entre com o login indicado. Estados e placas valem para o retrato logo após a c
   reapresentar do zero, use um banco novo.
 - Os horários são relativos ao momento da carga; a fila e as esperas "andam" com o tempo real.
   Rode a carga pouco antes de apresentar.
-- Não foi executada dentro de um contêiner Docker (ver os READMEs).
+- Foi validada em 01/12/2026 num banco PostgreSQL isolado no Docker, com `ENV=production` e as
+  confirmações exigidas: três cargas seguidas deixaram os mesmos ids e totais, e o banco original do
+  projeto não foi tocado. Isso não cobre o fluxo completo de operações (chegada → liberação) nem o
+  Front contra essa API dentro de contêiner (ver os READMEs).
 - A conferência visual no navegador e as decisões abertas de negócio (por exemplo, a M8.2: carga
   comum em áreas especiais) não fazem parte deste comando.
 
