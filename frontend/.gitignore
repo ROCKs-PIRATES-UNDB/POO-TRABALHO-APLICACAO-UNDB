@@ -43,3 +43,7 @@ next-env.d.ts
 # arquivos de agentes de IA
 AGENTS.md
 CLAUDE.md
+
+# Artefatos locais de trabalho (diffs/patches temporarios) e capturas dos roteiros E2E
+*.patch
+/tests-e2e/shots/
