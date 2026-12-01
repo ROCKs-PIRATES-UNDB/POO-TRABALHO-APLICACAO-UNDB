@@ -235,9 +235,7 @@ class TestContagemEmParidadeComORelatorio:
 
 
 class TestRegraDaLiberacaoEmSqlEPython:
-    def test_toda_operacao_liberada_tem_um_unico_evento_de_finalizacao(
-        self, http, h, relogio_fixo
-    ):
+    def test_toda_operacao_liberada_tem_um_unico_evento_de_finalizacao(self, http, h, relogio_fixo):
         operacoes = [
             _concluida(http, h, relogio_fixo, 0),
             _cancelada_antes_do_inicio(http, h, 1),

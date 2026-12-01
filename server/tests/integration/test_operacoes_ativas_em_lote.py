@@ -196,9 +196,9 @@ class TestParidadeComODetalheIndividual:
         assert interrompida["estado"] == "AGUARDANDO_RECURSO"
         assert interrompida["doca"] is None and interrompida["vaga"] is not None
         assert any(o["tipo"] == "EQUIPAMENTO_QUEBRADO" for o in interrompida["ocorrencias"])
-        assert interrompida == http.get(
-            f"{BASE}/{interrompida['id']}", headers=h["recepcao"]
-        ).json()
+        assert (
+            interrompida == http.get(f"{BASE}/{interrompida['id']}", headers=h["recepcao"]).json()
+        )
 
 
 class TestMesmaRegraDeAtivaDaListagem:
@@ -302,9 +302,7 @@ class TestDetectorDeNMaisUm:
 
     def test_detector_reconhece_a_consulta_individual_real(self, engine, fabrica, http, h):
         op = _chegar(http, h, 1)
-        instrucoes = _capturar(
-            engine, lambda: ConsultarOperacao(fabrica).executar(UUID(op["id"]))
-        )
+        instrucoes = _capturar(engine, lambda: ConsultarOperacao(fabrica).executar(UUID(op["id"])))
         achadas = _buscas_de_uma_operacao_por_id(instrucoes)
         assert len(achadas) == 1, instrucoes
         assert "where operacao.id =" in achadas[0]

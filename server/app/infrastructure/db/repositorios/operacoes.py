@@ -331,7 +331,8 @@ class RepositorioDeOperacoesSql:
     def contar_liberadas(self, de: datetime, ate: datetime) -> int:
         """Um ``SELECT count(*)`` sobre ``operacao``: as ``FINALIZADO`` cuja liberação (subconsulta
         ``_liberada_em_sql``) está em ``[de, ate)``. Não carrega o agregado nem relacionamento
-        algum: o banco devolve só o número. Liberação nula (sem evento de finalização) nunca casa."""
+        algum: o banco devolve só o número. Liberação nula (sem evento de finalização) nunca
+        casa."""
         liberada_em = _liberada_em_sql()
         total = self._contexto.sessao.scalar(
             select(func.count())
