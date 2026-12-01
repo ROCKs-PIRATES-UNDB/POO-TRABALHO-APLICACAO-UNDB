@@ -1,0 +1,19 @@
+# Politica de fim de linha: texto normalizado para LF no indice e no checkout, em qualquer sistema.
+# (server/.gitattributes continua valendo para a pasta server/ com a mesma regra.)
+* text=auto eol=lf
+
+# Binarios: nunca converter.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+
+# Scripts do Windows exigem CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
