@@ -5,6 +5,10 @@ from __future__ import annotations
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+# Segundos para abrir uma conexão com o banco. Sem limite, um banco inalcançável deixaria a
+# requisição esperando o tempo de rede do sistema operacional.
+TEMPO_MAXIMO_PARA_CONECTAR_S = 5
+
 
 def criar_engine(database_url: str, **opcoes: object) -> Engine:
     """Engine do PostgreSQL com a sessão em UTC.
@@ -15,7 +19,10 @@ def criar_engine(database_url: str, **opcoes: object) -> Engine:
     return create_engine(
         database_url,
         pool_pre_ping=True,
-        connect_args={"options": "-c timezone=UTC"},
+        connect_args={
+            "options": "-c timezone=UTC",
+            "connect_timeout": TEMPO_MAXIMO_PARA_CONECTAR_S,
+        },
         **opcoes,
     )
 
