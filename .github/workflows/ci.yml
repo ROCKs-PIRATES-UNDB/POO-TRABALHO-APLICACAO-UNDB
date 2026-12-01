@@ -1,0 +1,94 @@
+# Integração contínua mínima: valida back-end e front-end. Não faz deploy, não publica imagem
+# e não escreve no repositório. Nenhum segredo é usado (o PostgreSQL é um serviço descartável).
+name: CI
+
+on:
+  push:
+    branches: [main, feat/integracao-final]
+  pull_request:
+    branches: [main, feat/integracao-final]
+  workflow_dispatch:
+
+# Uma execução por branch/PR: uma nova cancela a anterior ainda em andamento.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Back-end (ruff, mypy, pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Credencial de um contêiner efêmero do próprio job (nada a ver com ambientes reais).
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Os testes de banco criam e apagam bancos próprios neste servidor descartável.
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/pyproject.toml
+      - name: Instalar dependências
+        run: python -m pip install ".[dev]"
+      - name: Ruff (lint)
+        run: ruff check .
+      - name: Ruff (formatação)
+        run: ruff format --check .
+      - name: Mypy
+        run: mypy app
+      - name: Testes (unitários, API e integração com PostgreSQL)
+        run: python -m pytest -q
+
+  frontend:
+    name: Front-end (eslint, tsc, testes, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependências
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Testes unitários
+        run: npm test
+      - name: Contrato da API em dia (OpenAPI versionado x tipos gerados)
+        run: npm run contrato:verificar
+      - name: Build de produção
+        env:
+          # Obrigatória no build (variável pública, gravada no bundle). Aqui só valida a compilação.
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+        run: npm run build

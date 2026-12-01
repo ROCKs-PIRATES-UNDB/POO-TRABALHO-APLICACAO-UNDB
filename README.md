@@ -118,7 +118,7 @@ Suba a API:
 uvicorn app.main:create_app --factory --reload
 ```
 
-- API: <http://127.0.0.1:8000/api/v1> · saúde: `/api/v1/health` · documentação interativa: <http://127.0.0.1:8000/api/v1/docs>
+- API: <http://127.0.0.1:8000/api/v1> · saúde: `/api/v1/health` (liveness) e `/api/v1/health/ready` (readiness, consulta o banco) · documentação interativa: <http://127.0.0.1:8000/api/v1/docs> (disponível com `ENV=development` ou `test`; com `ENV=production` responde 404)
 
 ### 4. Front-end
 
@@ -145,6 +145,8 @@ docker compose exec api python -m app.cli criar-administrador --nome "Seu Nome" 
 docker compose exec api python -m app.cli carregar-recursos-demonstracao   # opcional
 ```
 
+> **Swagger no Compose:** o compose usa `ENV: ${ENV:-production}`. Sem `ENV`, a API sobe como produção e `/api/v1/docs` responde 404 (padrão seguro). O `.env.example` traz `ENV=development`, então o fluxo acima (`cp .env.example .env`) já expõe o Swagger em <http://localhost:8000/api/v1/docs>; para desligá-lo, use `ENV=production`.
+
 > O build da imagem e a subida de `db` + `api` foram **validados em 26/11/2026** (Docker Desktop, Windows): migração, criação do administrador, carga dos recursos, `/health`, login e `/dashboard` no contêiner. O `carregar-demonstracao-completa` foi validado em **01/12/2026** num banco Docker isolado, com `ENV=production` e as confirmações exigidas; execuções repetidas não alteraram registros, ids nem totais, e o banco original do projeto não foi tocado. **Não foi executado em contêiner** o fluxo completo de operações (chegada → liberação) nem o Front contra essa API. Detalhes e roteiro: [`server/README.md`](server/README.md#validar-o-docker-na-sua-máquina).
 
 ### Dados de demonstração completos (opcional)
@@ -170,10 +172,19 @@ Com `TEST_DATABASE_URL`, cada execução cria e apaga um banco descartável: use
 ```bash
 npm test                 # testes unitários, sem rede
 npm run lint
-npm run build
+npm run build            # exige NEXT_PUBLIC_API_URL (ver frontend/README.md)
 npm run test:integracao  # contra um back-end real (ver frontend/docs/integracao-api.md)
 npm run contrato         # regenera os tipos da API a partir de server/docs/openapi-v1.json
 ```
+
+## Integração contínua
+
+`.github/workflows/ci.yml` (GitHub Actions) valida *push* e *pull request* para `main` e
+`feat/integracao-final`: no back-end, `ruff check`, `ruff format --check`, `mypy` e `pytest` (com um
+PostgreSQL descartável); no front-end, `npm ci`, ESLint, `tsc --noEmit`, testes unitários, verificação
+do contrato da API e build de produção. Não faz deploy nem publica imagens, e os roteiros E2E
+(Playwright) ficam fora dele. Detalhes de saúde/readiness e requisitos de implantação em
+`server/README.md` ("Saúde, documentação e implantação").
 
 ## Desenvolvimento
 

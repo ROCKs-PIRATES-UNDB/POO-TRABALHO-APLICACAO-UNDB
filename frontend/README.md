@@ -144,13 +144,27 @@ cd frontend
 npm install
 
 # 3. Subir o back-end (ver server/README.md) e apontar o front para ele
-echo 'NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1' > .env.local   # opcional: este já é o padrão
+cp .env.example .env.local   # opcional em desenvolvimento: sem ele vale http://localhost:8000/api/v1
 
 # 4. Rodar em desenvolvimento
 npm run dev
 ```
 
 Acesse **http://localhost:3000**.
+
+### URL da API (`NEXT_PUBLIC_API_URL`)
+
+A variável é pública e **gravada no bundle durante `next build`**: não é lida em tempo de execução, e
+trocar a API exige um novo build. Em `npm run dev` e `npm test`, sem a variável vale
+`http://localhost:8000/api/v1`. Em **build de produção ela é obrigatória**: sem ela `npm run build`
+falha com uma mensagem explicativa, em vez de gerar um site que aponta em silêncio para `localhost`.
+
+```bash
+NEXT_PUBLIC_API_URL=https://api.seu-dominio/api/v1 npm run build    # PowerShell: $env:NEXT_PUBLIC_API_URL="..."; npm run build
+```
+
+A origem do Front precisa estar em `CORS_ORIGINS` do back-end. Modelo em `.env.example`. Não coloque
+segredos em variáveis `NEXT_PUBLIC_*`: elas ficam visíveis no navegador.
 
 ### Scripts disponíveis
 
@@ -160,6 +174,7 @@ Acesse **http://localhost:3000**.
 | `npm run build` | Build de produção |
 | `npm run start` | Executa o build de produção |
 | `npm run lint` | Verifica o código com ESLint |
+| `npx tsc --noEmit` | Verificação de tipos (roda também no CI) |
 | `npm test` | Testes unitários (sem rede) |
 | `npm run test:integracao` | Testes contra o back-end real (ver `docs/integracao-api.md`) |
 | `tests-e2e/` | Roteiros no navegador (Playwright), fora do CI; ver `tests-e2e/README.md` e `docs/validacao-e2e-etapa-6-1.md` |

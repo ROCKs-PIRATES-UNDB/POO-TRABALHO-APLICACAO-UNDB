@@ -5,7 +5,7 @@ Fontes: `server/docs/contrato-api-v1-frontend.md`, `server/docs/openapi-v1.json`
 ## Como rodar
 
 1. Subir o back-end (ver `server/README.md`): PostgreSQL, `python -m app.cli migrar`, `criar-administrador`, `carregar-recursos-demonstracao` e `uvicorn app.main:create_app --factory --port 8000`. `CORS_ORIGINS` deve incluir a origem do Front (`http://localhost:3000`).
-2. No Front, definir `NEXT_PUBLIC_API_URL` (padrão `http://localhost:8000/api/v1`) e rodar `npm run dev`.
+2. No Front, definir `NEXT_PUBLIC_API_URL` (em desenvolvimento o padrão é `http://localhost:8000/api/v1`; em build de produção é obrigatória, ver `README.md`) e rodar `npm run dev`.
 3. Entrar com o login do administrador criado; os demais funcionários são cadastrados na tela **Funcionários**.
 
 ## Arquitetura

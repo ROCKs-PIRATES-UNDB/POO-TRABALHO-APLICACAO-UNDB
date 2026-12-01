@@ -171,6 +171,63 @@ inclui as migrações; `python -m app.cli migrar` (duas vezes), `criar-administr
 `HEALTHCHECK` e a imagem `postgres:16`) foram validados na máquina da autora em 26/11/2026; o que
 continua sem validação em contêiner está descrito no item **Docker** acima.
 
+## Saúde, documentação e implantação
+
+**Liveness × readiness.** São duas verificações diferentes, de propósito:
+
+| Rota | Pergunta | Toca no banco? | Resposta |
+|---|---|---|---|
+| `GET /api/v1/health` | O processo está de pé? | Não | `200` `{"status":"ok",...}` sempre que a API responde |
+| `GET /api/v1/health/ready` | A API consegue atender agora? | Sim: um `SELECT 1` somente leitura, com limite de tempo | `200` `{"status":"ready","verificacoes":{"banco":"ok"}}`; `503` `{"status":"unavailable","verificacoes":{"banco":"indisponivel"}}` (ou `"nao_configurado"` sem `DATABASE_URL`) |
+
+A resposta de readiness nunca traz URL, usuário, senha nem a mensagem do driver (o log registra só o
+tipo do erro). Use `/health` para "reiniciar se travar" e `/health/ready` para "só mandar tráfego se
+o banco responder". O `HEALTHCHECK` do Dockerfile usa o liveness.
+
+A sondagem do banco usa uma **conexão própria, fora do pool das requisições** (abre, executa o
+`SELECT 1` e fecha), então um pool operacional saturado não atrasa nem derruba a readiness. Os dois
+limites são o `connect_timeout` (2 s, abrir a conexão) e o `statement_timeout` (2 s, só a consulta).
+Em condições normais a verificação leva, no máximo, cerca da soma dos dois (~4 s), mas **não é um
+teto absoluto**: a resolução de nomes (DNS) não é coberta pelo `connect_timeout`, e vários endereços
+para o mesmo host multiplicariam a espera. O `statement_timeout` é só uma salvaguarda da consulta (um
+`SELECT 1` não demora); quem protege contra banco inalcançável ou mudo é o `connect_timeout`. Cada
+chamada abre uma conexão curta: use um intervalo de checagem razoável (dezenas de segundos), não
+poucos segundos. A rota de readiness é operacional e fica **fora do OpenAPI** (não faz parte do
+contrato do Front-End).
+
+**Documentação interativa por ambiente.** Com `ENV=development` ou `test`, `/api/v1/docs` (Swagger) e
+`/api/v1/openapi.json` ficam disponíveis; o ReDoc nunca foi habilitado. Com `ENV=production`,
+as três rotas respondem `404`. O arquivo versionado `docs/openapi-v1.json` e a geração do contrato do
+Front-End não mudam (usam `app.openapi()`, que funciona em qualquer ambiente).
+
+**Swagger no Docker Compose.** O `docker-compose.yml` usa `ENV: ${ENV:-production}`: se `ENV` não
+estiver definida, a API sobe como `production` e `/api/v1/docs`, `/api/v1/openapi.json` e
+`/api/v1/redoc` respondem 404 (padrão seguro, mantido de propósito). O `.env.example` traz
+`ENV=development`; portanto, quem faz `cp .env.example .env` e sobe o compose tem a documentação
+interativa em <http://localhost:8000/api/v1/docs>. Para uma execução local com Swagger, deixe
+`ENV=development` no `.env` usado pelo Compose; para simular produção, use `ENV=production` (ou
+remova a linha). Mudar `ENV` exige recriar o contêiner da API (`docker compose up -d`).
+
+**Requisitos para uma futura implantação** (nada disto é feito pelo projeto; é a lista do que a
+pessoa que implantar precisa definir):
+
+- `ENV=production`, `DATABASE_URL` e `AUTH_SECRET_KEY` (≥ 32 caracteres, aleatória) vindos do
+  ambiente, nunca do repositório.
+- `CORS_ORIGINS` com a origem **real** do Front-End. Sem ela vale o padrão local
+  (`localhost:3000`), que não serve em produção.
+- Aplicar as migrações (`python -m app.cli migrar`, idempotente; o `CMD` do Dockerfile já faz isso)
+  e criar o primeiro administrador (`criar-administrador`).
+- Servir a API atrás de HTTPS (o token viaja no cabeçalho `Authorization`). Os cabeçalhos de
+  segurança e o TLS ficam a cargo do proxy/hospedagem.
+- Compilar o Front-End com `NEXT_PUBLIC_API_URL` apontando para essa API (ver `frontend/README.md`).
+
+**Integração contínua.** `.github/workflows/ci.yml` roda em *push* e *pull request* para `main` e
+`feat/integracao-final` (e manualmente, por `workflow_dispatch`). O job do back-end instala o pacote
+(`pip install ".[dev]"`, Python 3.12), roda `ruff check`, `ruff format --check`, `mypy app` e a suíte
+completa do `pytest` contra um PostgreSQL 16 descartável (serviço do próprio job, via
+`TEST_DATABASE_URL`). Não usa segredos, não faz deploy nem publica imagem. As dependências não têm
+*lockfile*: as versões podem variar entre execuções (ver pendências no relatório da Fase 3.4).
+
 ## Testes e lint
 
 ```bash
@@ -233,7 +290,7 @@ O domínio não importa FastAPI, Pydantic nem SQLAlchemy. O teste
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `ENV` | `development` | `development`, `test` ou `production` |
+| `ENV` | `development` | `development`, `test` ou `production`; em `production` o Swagger e o `openapi.json` não são servidos |
 | `LOG_LEVEL` | `INFO` | nível de log (stdout) |
 | `TERMINAL_TZ` | `America/Sao_Paulo` | fuso que define "hoje" nos relatórios; os instantes são guardados em UTC |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | origens do Front-End, separadas por vírgula |
@@ -243,7 +300,7 @@ O domínio não importa FastAPI, Pydantic nem SQLAlchemy. O teste
 
 ## Convenções
 
-- Rotas sob `/api/v1`; OpenAPI em `/api/v1/openapi.json`.
+- Rotas sob `/api/v1`; OpenAPI em `/api/v1/openapi.json` (somente fora de `ENV=production`).
 - Instantes sempre com fuso (`datetime` *aware*, UTC). `app/core/tempo.py` traz o relógio
   injetável e `exigir_com_fuso`; a API não aceita instante vindo do cliente na B5 (quem decide a hora é o relógio do servidor).
 - Datas no banco: `TIMESTAMPTZ`, sempre via `InstanteUTC` (recusa `datetime` sem fuso; devolve UTC).
