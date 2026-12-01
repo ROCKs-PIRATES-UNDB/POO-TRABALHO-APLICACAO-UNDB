@@ -128,10 +128,21 @@ Relatório da etapa: `docs/etapa-5-chegada-triagem-entrada.md`.
   **Consultas:** `/operations`, `/queue`, `/dashboard`, `/reports/summary`.
 - **CLI** (`python -m app.cli`): `migrar`, `criar-administrador` (senha por prompt ou
   `--senha-stdin`, nunca por argumento), `redefinir-senha`, `carregar-recursos-demonstracao`
-  (idempotente; não cria funcionários nem credenciais).
+  (idempotente; não cria funcionários nem credenciais) e `carregar-demonstracao-completa`
+  (funcionários de demonstração, cadastros, 15 operações ativas e 70 finalizadas, em **banco
+  dedicado**, tudo ou nada e idempotente; exige `--confirmo-ambiente-de-demonstracao`). Guia
+  completo, com os cenários C1–C17: [`docs/demonstracao-completa.md`](docs/demonstracao-completa.md).
 - **Docker:** `docker compose up` (exige `POSTGRES_PASSWORD` e `AUTH_SECRET_KEY` no `.env`; ver
-  `.env.example`). A imagem **não foi construída** até aqui (o ambiente de desenvolvimento não tinha
-  daemon Docker); o que foi verificado e o que falta está em "Validar o Docker na sua máquina".
+  `.env.example`). **Validado em 26/11/2026** no computador da autora (Docker Desktop, Windows): a
+  imagem foi construída de verdade, `db` e `api` subiram saudáveis, a migração foi aplicada na
+  subida e `criar-administrador`, `carregar-recursos-demonstracao`, `/health`, login e
+  `/dashboard` funcionaram dentro do contêiner (relato em
+  `../frontend/docs/validacao-e2e-etapa-6-1.md`). O `carregar-demonstracao-completa` foi
+  validado em 01/12/2026 num banco Docker isolado, com `ENV=production` e as confirmações exigidas;
+  execuções repetidas não alteraram registros, ids nem totais, e o banco original do projeto não
+  foi tocado. **Não executado em contêiner:** o fluxo completo de operações (chegada → liberação) e
+  o Front contra essa API; também não foram medidos o build em máquina limpa nem `down`/`up` com
+  persistência do volume. O roteiro abaixo reproduz a validação.
 
 ### Validar o Docker na sua máquina
 
@@ -156,8 +167,9 @@ Verificado sem Docker (instalação do pacote em ambiente limpo, fora da pasta d
 inclui as migrações; `python -m app.cli migrar` (duas vezes), `criar-administrador --senha-stdin`,
 `uvicorn app.main:create_app --factory`, `/health` 200, rota protegida sem token 401 e login 200.
 `docker compose config` com variáveis válidas gera a configuração; sem elas, falha pedindo
-`POSTGRES_PASSWORD` e `AUTH_SECRET_KEY`. Não verificado: `docker build`, `docker compose up`, o
-`HEALTHCHECK` dentro do contêiner e a imagem `postgres:16`.
+`POSTGRES_PASSWORD` e `AUTH_SECRET_KEY`. O `docker build` e o `docker compose up` (incluindo o
+`HEALTHCHECK` e a imagem `postgres:16`) foram validados na máquina da autora em 26/11/2026; o que
+continua sem validação em contêiner está descrito no item **Docker** acima.
 
 ## Testes e lint
 

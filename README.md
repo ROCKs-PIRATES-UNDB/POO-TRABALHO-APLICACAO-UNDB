@@ -145,7 +145,11 @@ docker compose exec api python -m app.cli criar-administrador --nome "Seu Nome" 
 docker compose exec api python -m app.cli carregar-recursos-demonstracao   # opcional
 ```
 
-> A imagem Docker ainda **não foi validada por build** neste projeto; o roteiro de validação está em [`server/README.md`](server/README.md#validar-o-docker-na-sua-máquina).
+> O build da imagem e a subida de `db` + `api` foram **validados em 26/11/2026** (Docker Desktop, Windows): migração, criação do administrador, carga dos recursos, `/health`, login e `/dashboard` no contêiner. O `carregar-demonstracao-completa` foi validado em **01/12/2026** num banco Docker isolado, com `ENV=production` e as confirmações exigidas; execuções repetidas não alteraram registros, ids nem totais, e o banco original do projeto não foi tocado. **Não foi executado em contêiner** o fluxo completo de operações (chegada → liberação) nem o Front contra essa API. Detalhes e roteiro: [`server/README.md`](server/README.md#validar-o-docker-na-sua-máquina).
+
+### Dados de demonstração completos (opcional)
+
+Para apresentar o sistema com funcionários, fila, ocorrências e relatórios já preenchidos, use `python -m app.cli carregar-demonstracao-completa --confirmo-ambiente-de-demonstracao` **somente em um banco dedicado à demonstração** (nunca em dados reais). Passo a passo, entrada segura da senha, flags e roteiro dos cenários: [`server/docs/demonstracao-completa.md`](server/docs/demonstracao-completa.md).
 
 ## Testes e comandos úteis
 
