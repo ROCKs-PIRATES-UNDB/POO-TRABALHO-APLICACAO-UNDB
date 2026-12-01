@@ -5,8 +5,9 @@ juntos, ou não reserva nenhum. Nada é reservado antes de o conjunto estar comp
 não há como sobrar recurso preso por uma operação que não chegou a começar (defeito B-01).
 
 A escolha é determinística: vaga atual da operação (se ainda serve) ou a primeira vaga livre
-adequada; primeira doca adequada; primeiro equipamento compatível, na ordem em que ``Recursos``
-guarda a lista.
+adequada na ordem de preferência (M8.2: as de área sem característica especial vêm antes, ver
+``vagas_em_ordem_de_preferencia``); primeira doca adequada; primeiro equipamento compatível, na
+ordem em que ``Recursos`` guarda a lista.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from app.domain.compatibilidade import (
     doca_adequada,
     equipamento_compativel,
     vaga_adequada,
+    vagas_em_ordem_de_preferencia,
 )
 from app.domain.contexto import Contexto
 from app.domain.erros import ErroDeDominio
@@ -65,7 +67,14 @@ class AlocadorDeRecursos:
         if atual is not None and area_adequada(atual.area, carga):
             vaga: Vaga | None = atual
         else:
-            vaga = next((v for v in recursos.vagas if vaga_adequada(v, carga)), None)
+            vaga = next(
+                (
+                    v
+                    for v in vagas_em_ordem_de_preferencia(recursos.vagas)
+                    if vaga_adequada(v, carga)
+                ),
+                None,
+            )
         return SelecaoDeRecursos(
             vaga=vaga,
             doca=next((d for d in recursos.docas if doca_adequada(d, carga, tipo)), None),

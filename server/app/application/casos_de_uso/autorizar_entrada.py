@@ -24,7 +24,7 @@ from app.application.casos_de_uso.visao import VisaoDaOperacao, visao_da
 from app.application.invariantes import confirmar_se_consistente
 from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.core.tempo import Relogio
-from app.domain.compatibilidade import motivo_vaga_indisponivel
+from app.domain.compatibilidade import motivo_vaga_indisponivel, vagas_em_ordem_de_preferencia
 from app.domain.contexto import Contexto
 from app.domain.permissoes import (
     AUTORIZAR_ENTRADA,
@@ -91,6 +91,10 @@ class ListarOpcoesDeEntrada:
     ``motivo_vaga_indisponivel`` devolve, a MESMA função que ``autorizar_entrada`` usa: nenhuma
     regra de compatibilidade é repetida aqui. Mesma política de ``AutorizarEntrada``, avaliada
     antes de abrir a operação.
+
+    A ORDEM é a da preferência do domínio (M8.2, ``vagas_em_ordem_de_preferencia``): vagas de área
+    sem característica especial primeiro. A lista traz todas as vagas, com ``motivo``; a ordem não
+    esconde nem bloqueia nenhuma, e o seletor do Front marca a primeira disponível.
     """
 
     def __init__(
@@ -115,5 +119,5 @@ class ListarOpcoesDeEntrada:
                     area=vaga.area.nome,
                     motivo=motivo_vaga_indisponivel(vaga, operacao.carga),
                 )
-                for vaga in recursos.vagas
+                for vaga in vagas_em_ordem_de_preferencia(recursos.vagas)
             ]

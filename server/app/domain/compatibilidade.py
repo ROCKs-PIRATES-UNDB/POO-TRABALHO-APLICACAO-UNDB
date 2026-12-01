@@ -14,10 +14,16 @@ fazem, e os dois coincidem:
   se a carga é frágil, que aceite carga frágil.
 
 D5 e D6 permanecem abertas (ver relatório da B2): nada além disso foi assumido.
+
+**Preferência (M8.2)** é outra coisa: não decide se a vaga serve, só a ORDEM entre as que servem.
+Vagas de áreas sem característica especial vêm antes das de áreas refrigeradas ou autorizadas
+para carga perigosa, para não gastar as especiais enquanto há comuns livres. Nada fica proibido
+por isso: sem vaga comum livre, as especiais compatíveis continuam disponíveis.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from app.domain.cadastro import Carga
@@ -55,6 +61,24 @@ def motivo_vaga_indisponivel(vaga: Vaga, carga: Carga) -> str | None:
 
 def vaga_adequada(vaga: Vaga, carga: Carga) -> bool:
     return motivo_vaga_indisponivel(vaga, carga) is None
+
+
+def especificidade_da_area(area: Area) -> int:
+    """Quantas características especiais a área tem: refrigerada e autorizada para perigosa.
+
+    0 = área convencional; 1 = uma característica; 2 = as duas. Só ordena (M8.2); não restringe.
+    """
+    return int(area.refrigerada) + int(area.autorizada_carga_perigosa)
+
+
+def vagas_em_ordem_de_preferencia(vagas: Iterable[Vaga]) -> list[Vaga]:
+    """As vagas da mais à menos preferível, SEM filtrar nenhuma (compatibilidade é outra função).
+
+    Menos características especiais primeiro; no empate, o código da vaga (ordem binária, a mesma
+    do banco) e, por último, o id. A ordem é decidida aqui, não pela consulta ao banco. É a única
+    política de preferência: a lista de opções de entrada e o alocador automático a usam.
+    """
+    return sorted(vagas, key=lambda v: (especificidade_da_area(v.area), v.codigo, v.id))
 
 
 def tipo_da_doca_serve(doca: Doca, tipo: TipoOperacao) -> bool:
