@@ -13,6 +13,7 @@ export type CodigoErro =
   | "REGRA_VIOLADA"
   | "CONFLITO_DE_CONCORRENCIA"
   | "BANCO_NAO_CONFIGURADO"
+  | "BANCO_INDISPONIVEL"
   | "AUTENTICACAO_NAO_CONFIGURADA"
   /** Só do Front: o servidor não respondeu (rede, CORS, servidor desligado). */
   | "INDISPONIVEL"
@@ -64,6 +65,7 @@ const CODIGOS: ReadonlySet<string> = new Set<CodigoErro>([
   "REGRA_VIOLADA",
   "CONFLITO_DE_CONCORRENCIA",
   "BANCO_NAO_CONFIGURADO",
+  "BANCO_INDISPONIVEL",
   "AUTENTICACAO_NAO_CONFIGURADA",
 ]);
 

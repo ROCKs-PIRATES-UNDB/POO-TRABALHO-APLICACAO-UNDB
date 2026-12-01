@@ -7,7 +7,9 @@ Princípios:
 2. **Só o que é conhecido é traduzido.** Restrições com regra de negócio têm erro próprio. Para as
    demais, a classe do erro (SQLSTATE) diz o que aconteceu: chave estrangeira, CHECK ou chave
    primária duplicada. Violação de NOT NULL, unicidade desconhecida, conexão caída e qualquer
-   outra coisa **não são traduzidas**: sobem como vieram, porque indicam defeito e não regra.
+   outra coisa **não são traduzidas aqui**: sobem como vieram, porque indicam defeito e não regra.
+   A conexão caída (``banco_indisponivel``) é tratada num único ponto, o tratador da API, que a
+   responde com 503.
 3. **A mensagem é do usuário.** Nenhuma contém SQL, nome de tabela, coluna, índice ou restrição.
    O nome da restrição fica em ``erro.restricao`` (para log) e a exceção original em ``__cause__``.
 4. **Concorrência** (``40001`` falha de serialização, ``40P01`` deadlock, ``55P03`` tempo de espera
@@ -20,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.application.erros import (
@@ -53,6 +55,9 @@ _SERIALIZACAO = "40001"
 _DEADLOCK = "40P01"
 _TRAVA_INDISPONIVEL = "55P03"
 _CONCORRENCIA = {_SERIALIZACAO, _DEADLOCK, _TRAVA_INDISPONIVEL}
+# Servidor que não atende: desligando (57P01 e 57P02), ainda subindo (57P03) ou sem conexões livres
+# (53300). A classe "08" (exceção de conexão) é tratada à parte, por prefixo.
+_SERVIDOR_NAO_ATENDE = {"57P01", "57P02", "57P03", "53300"}
 
 # Restrições com regra de negócio: nome -> (erro, mensagem para o usuário).
 ESPECIFICAS: dict[str, tuple[type[ErroDePersistencia], str]] = {
@@ -179,6 +184,22 @@ def _sqlstate(erro: DBAPIError) -> str | None:
 def nome_da_restricao(erro: DBAPIError) -> str | None:
     diag = getattr(erro.orig, "diag", None)
     return getattr(diag, "constraint_name", None)
+
+
+def banco_indisponivel(erro: DBAPIError) -> bool:
+    """O erro significa que o banco não pôde ser alcançado ou não está atendendo agora.
+
+    Verdadeiro só para falha de conexão (sem SQLSTATE: recusada, sem rota, tempo esgotado, caída no
+    meio), conexão invalidada pelo driver, classe ``08`` e servidor desligando/subindo/lotado.
+    Qualquer erro de SQL, de dados ou de concorrência tem SQLSTATE próprio e continua sendo
+    defeito ou regra: nunca é tratado como indisponibilidade.
+    """
+    if erro.connection_invalidated:
+        return True
+    estado = _sqlstate(erro)
+    if estado is None:
+        return isinstance(erro, OperationalError)
+    return estado.startswith("08") or estado in _SERVIDOR_NAO_ATENDE
 
 
 def traduzir(erro: DBAPIError) -> ErroDePersistencia | None:

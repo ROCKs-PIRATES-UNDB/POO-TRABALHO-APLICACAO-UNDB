@@ -99,7 +99,8 @@ operação e recursos em desacordo, a transação é desfeita e a API responde 5
 
 Erros: `{"codigo": "...", "detail": "..."}`. 422 dado inválido, 404 não encontrado, 403 função
 não autorizada, 409 regra recusada ou conflito (inclui "já possui operação ativa"), 500 defeito
-(sem SQL nem restrição na resposta, detalhe só no log), 503 sem `DATABASE_URL`. A tabela completa
+(sem SQL nem restrição na resposta, detalhe só no log), 503 sem `DATABASE_URL` ou com o banco
+inacessível (`BANCO_INDISPONIVEL`, sem host nem driver na resposta). A tabela completa
 está em `app/api/v1/erros.py`. Os caminhos e campos são uma **proposta de contrato** (seguem o
 `api.py` do primeiro back-end, já removido) para validar com o Back-End. **Desde a autenticação, `responsavel_id` não é mais
 enviado**: o responsável vem do token (`Authorization: Bearer ...`).

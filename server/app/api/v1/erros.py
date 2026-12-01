@@ -22,6 +22,7 @@ demais ``ErroDePersistencia``  500     dado inconsistente, histórico imutável
 ``ErroDeInvariante``           500     defeito: transação desfeita, violações no log
 ``ErroDeUso``                  500     defeito de programação
 ``BancoNaoConfigurado``        503     ``DATABASE_URL`` não definida
+banco inacessível              503     ``DATABASE_URL`` definida, mas o PostgreSQL não responde
 ``AutenticacaoNaoConfigurada`` 503     ``AUTH_SECRET_KEY`` não definida (nada é autenticado)
 =============================  ======  ==========================================================
 """
@@ -33,6 +34,7 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 
 from app.application.erros import (
     AutenticacaoNaoConfigurada,
@@ -48,6 +50,7 @@ from app.application.erros import (
     ViolacaoDeIntegridade,
 )
 from app.domain.erros import ErroDeDominio, ErroDePermissao, ErroDeValidacao, NaoEncontrado
+from app.infrastructure.db.traducao_de_erros import banco_indisponivel
 
 log = logging.getLogger("app.api")
 
@@ -132,6 +135,21 @@ def registrar_tratadores(app: FastAPI) -> None:
     async def _uso(_: Request, erro: ErroDeUso) -> JSONResponse:
         log.error("Uso incorreto da camada de persistência: %s", erro, exc_info=erro)
         return _resposta(status.HTTP_500_INTERNAL_SERVER_ERROR, "ERRO_INTERNO", ERRO_INTERNO)
+
+    @app.exception_handler(DBAPIError)
+    async def _banco_inacessivel(_: Request, erro: DBAPIError) -> JSONResponse:
+        # Só a falta de conexão com o banco vira 503. Qualquer outro erro do driver continua
+        # subindo exatamente como antes (defeito: 500 e traceback no log), sem ser mascarado.
+        if not banco_indisponivel(erro):
+            raise erro
+        # O diagnóstico fica no log (a mensagem do driver não traz a senha); o cliente não vê
+        # host, porta, usuário nem texto do driver.
+        log.error("Banco de dados indisponível (%s)", type(erro.orig).__name__, exc_info=erro)
+        return _resposta(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "BANCO_INDISPONIVEL",
+            "Banco de dados indisponível no momento. Tente novamente em instantes.",
+        )
 
     @app.exception_handler(BancoNaoConfigurado)
     async def _sem_banco(_: Request, __: BancoNaoConfigurado) -> JSONResponse:

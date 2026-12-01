@@ -33,6 +33,18 @@ test("código desconhecido não quebra", () => {
   assert.equal(erroDaResposta(418, { codigo: "OUTRO", detail: "x" }).codigo, "DESCONHECIDO");
 });
 
+test("503 com o banco fora do ar: usa o código e a mensagem do servidor e conta como indisponível", () => {
+  const e = erroDaResposta(503, {
+    codigo: "BANCO_INDISPONIVEL",
+    detail: "Banco de dados indisponível no momento. Tente novamente em instantes.",
+  });
+  assert.equal(e.status, 503);
+  assert.equal(e.codigo, "BANCO_INDISPONIVEL");
+  assert.equal(e.message, "Banco de dados indisponível no momento. Tente novamente em instantes.");
+  assert.ok(e.indisponivel);
+  assert.ok(!e.conflito && !e.naoAutenticado && !e.semPermissao);
+});
+
 test("servidor inalcançável", () => {
   const e = erroIndisponivel();
   assert.ok(e.indisponivel);

@@ -129,5 +129,5 @@ do estado da operação, então funciona em `FINALIZADO`. Detalhes em `etapa-6-2
 `{"codigo": "...", "detail": "mensagem para pessoas"}`. Erros de validação (422 do corpo) vêm como
 `{"detail": [{type, loc, msg}]}` e **nunca** repetem o valor enviado (senhas não vazam em resposta).
 Códigos: `NAO_AUTENTICADO` 401, `PERMISSAO_NEGADA` 403, `NAO_ENCONTRADO` 404, `DADO_INVALIDO` 422,
-`REGRA_VIOLADA` e `CONFLITO_DE_CONCORRENCIA` 409, `BANCO_NAO_CONFIGURADO` e
-`AUTENTICACAO_NAO_CONFIGURADA` 503.
+`REGRA_VIOLADA` e `CONFLITO_DE_CONCORRENCIA` 409, `BANCO_NAO_CONFIGURADO`,
+`BANCO_INDISPONIVEL` (banco configurado, mas sem resposta) e `AUTENTICACAO_NAO_CONFIGURADA` 503.

@@ -10,19 +10,22 @@ const nomeNovo = 'Func Tela ' + P.S, loginNovo = 'tela' + P.S.toLowerCase();
   const hoje = new Date(); const dia = (d) => d.toISOString().slice(0, 10);
   const de = new Date(hoje.getTime() - 6 * 86400000); de.setUTCHours(0, 0, 0, 0); const ate = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), hoje.getUTCDate() + 1));
   const api = (await P.call('supervisor', 'GET', `/reports/summary?de=${encodeURIComponent(de.toISOString())}&ate=${encodeURIComponent(ate.toISOString())}`)).body;
-  ok('Relatórios: "Liberadas" confere com a API', await num('Liberadas') === api.finalizadas, `${await num('Liberadas')} vs ${api.finalizadas}`);
+  ok('Relatórios: "Caminhões atendidos" confere com a API', await num('Caminhões atendidos') === api.caminhoes_atendidos, `${await num('Caminhões atendidos')} vs ${api.caminhoes_atendidos}`);
+  // O total de operações finalizadas (concluídas e canceladas) aparece no bloco de cargas por característica.
+  const totalOps = `${api.finalizadas} ${api.finalizadas === 1 ? 'operação' : 'operações'} no período`;
+  ok('Relatórios: total de operações finalizadas confere com a API', api.finalizadas === 0 || (await r.locator('body').innerText()).includes(totalOps), totalOps);
   ok('Relatórios: Concluídas e Canceladas conferem com a API', await num('Concluídas') === api.concluidas && await num('Canceladas') === api.canceladas, `${api.concluidas}/${api.canceladas}`);
   ok('Relatórios: Interrupções conferem com a API', await num('Interrupções') === api.interrupcoes);
   const totalTipos = Object.values(api.ocorrencias_por_tipo).reduce((a, b) => a + b, 0);
   ok('Relatórios: total de ocorrências por tipo confere com a API', (await r.locator('body').innerText()).includes(`${totalTipos} no período`), String(totalTipos));
   // período futuro → vazio sem inventar números
   await r.getByLabel('De', { exact: true }).fill('2030-01-01'); await r.getByLabel('Até', { exact: true }).fill('2030-01-31'); await r.getByRole('button', { name: 'Consultar' }).click(); await r.waitForTimeout(1800);
-  ok('Relatórios: período sem operações mostra zeros e "—" nas médias', await num('Liberadas') === 0 && /—/.test(await r.locator('body').innerText()) && /Nenhuma ocorrência/.test(await r.locator('body').innerText()));
+  ok('Relatórios: período sem operações mostra zeros e "—" nas médias', await num('Caminhões atendidos') === 0 && await num('Concluídas') === 0 && await num('Canceladas') === 0 && /—/.test(await r.locator('body').innerText()) && /Nenhuma ocorrência/.test(await r.locator('body').innerText()));
   // intervalo > 366 dias → mensagem do servidor
   await r.getByLabel('De', { exact: true }).fill('2020-01-01'); await r.getByLabel('Até', { exact: true }).fill('2026-11-25'); await r.getByRole('button', { name: 'Consultar' }).click(); await r.waitForTimeout(1800);
   const t366 = await r.locator('[role=alert]').allInnerTexts();
   ok('Relatórios: período acima de 366 dias → erro do servidor visível', t366.join(' ').length > 5, t366.join(' | ').replace(/\s+/g, ' '));
-  ok('Relatórios: após o erro não restam números do período anterior', !/Liberadas/.test(await r.locator('body').innerText()) || /—/.test(await r.locator('body').innerText()), '');
+  ok('Relatórios: após o erro não restam números do período anterior', (await r.locator('section[aria-label="Resumo do período"]').count()) === 0, '');
   // data final anterior à inicial
   await r.getByLabel('De', { exact: true }).fill('2026-11-25'); await r.getByLabel('Até', { exact: true }).fill('2026-11-20'); await r.getByRole('button', { name: 'Consultar' }).click(); await r.waitForTimeout(800);
   ok('Relatórios: data final anterior à inicial → erro local', /não pode ser anterior/.test(await r.locator('body').innerText()));
