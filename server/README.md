@@ -8,9 +8,9 @@ e rotas de negócio) e **B6–B9** (alocação e execução, ocorrências e manu
 relatórios, dados de demonstração e Docker), mais **autenticação e autorização** (D5-R/D4-P).
 Contrato para o Front-End: `docs/contrato-api-v1-frontend.md` e `docs/openapi-v1.json`.
 
-> O back-end original do Jhonata (`main.py`, `api.py`, `requirements.txt` na raiz da
-> branch) **não foi alterado nem movido**. Ele continua sendo a base; o domínio dele foi
-> portado, com correções, para `app/domain/` na etapa B2.
+> O domínio deste back-end foi portado, com correções, do primeiro back-end do projeto (uma API
+> em memória, já removida do repositório) para `app/domain/` na etapa B2. Os documentos em
+> `docs/` citam esse back-end original por contexto histórico.
 
 ## Como rodar
 
@@ -101,7 +101,7 @@ Erros: `{"codigo": "...", "detail": "..."}`. 422 dado inválido, 404 não encont
 não autorizada, 409 regra recusada ou conflito (inclui "já possui operação ativa"), 500 defeito
 (sem SQL nem restrição na resposta, detalhe só no log), 503 sem `DATABASE_URL`. A tabela completa
 está em `app/api/v1/erros.py`. Os caminhos e campos são uma **proposta de contrato** (seguem o
-`api.py` original) para validar com o Back-End. **Desde a autenticação, `responsavel_id` não é mais
+`api.py` do primeiro back-end, já removido) para validar com o Back-End. **Desde a autenticação, `responsavel_id` não é mais
 enviado**: o responsável vem do token (`Authorization: Bearer ...`).
 
 Entrada no pátio **não** inicia a operação nem reserva doca ou equipamento (B6): ocupa só a vaga
@@ -202,7 +202,7 @@ server/
       repositorios/       implementações SQLAlchemy dos contratos
       uow.py              UnidadeDeTrabalhoSqlAlchemy e criar_fabrica_de_uow
       traducao_de_erros.py  restrição do PostgreSQL → erro de persistência
-      migrations/         Alembic (0001_esquema_inicial)
+      migrations/         Alembic (0001_esquema_inicial, 0002_identidade_triagem_e_acesso)
     api/v1/               rotas, esquemas, dependências      (/health e /operations, B5)
       erros.py            erro de domínio/persistência → HTTP
       esquemas_operacao.py  corpos de entrada e resposta (separados do domínio e do ORM)

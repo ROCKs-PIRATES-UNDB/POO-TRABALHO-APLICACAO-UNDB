@@ -19,7 +19,7 @@ Interface web para gerenciar a operação de um terminal portuário: controle da
 ```
 Front-end (Next.js + React + TypeScript + Tailwind CSS + shadcn/ui)
         ↓
-API / Back-end (Python + FastAPI ou Flask)
+API / Back-end (Python + FastAPI)
         ↓
 Serviços (casos de uso)
         ↓
@@ -27,7 +27,7 @@ Domínio em POO (regras, estados, fila)
         ↓
 Repositórios (SQL)
         ↓
-Banco de dados (SQLite / PostgreSQL)
+Banco de dados (PostgreSQL)
 ```
 
 O front consome a API real do back-end (`server/`, FastAPI + PostgreSQL), com login e permissões por função. Não há dados simulados na aplicação; mocks existem apenas nos testes. Detalhes em [`docs/integracao-api.md`](docs/integracao-api.md).
@@ -136,20 +136,17 @@ frontend/
 
 ```bash
 # 1. Clonar o repositório
-git clone https://github.com/JhonataGamaFerreira/POO-TRABALHO-APLICACAO-UNDB.git
+git clone https://github.com/ROCKs-PIRATES-UNDB/POO-TRABALHO-APLICACAO-UNDB.git
 cd POO-TRABALHO-APLICACAO-UNDB
 
-# 2. Entrar na branch da integração
-git checkout feat/integracao-final
-
-# 3. Instalar as dependências
+# 2. Instalar as dependências
 cd frontend
 npm install
 
-# 4. Subir o back-end (ver server/README.md) e apontar o front para ele
-echo 'NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1' > .env.local
+# 3. Subir o back-end (ver server/README.md) e apontar o front para ele
+echo 'NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1' > .env.local   # opcional: este já é o padrão
 
-# 5. Rodar em desenvolvimento
+# 4. Rodar em desenvolvimento
 npm run dev
 ```
 
