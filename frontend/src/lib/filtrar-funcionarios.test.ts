@@ -81,3 +81,14 @@ describe("temFiltroAtivo", () => {
     assert.equal(temFiltroAtivo(com({ situacao: "inativos" })), true);
   });
 });
+
+describe("limpar filtros (restaurar FILTROS_VAZIOS)", () => {
+  it("devolve a lista completa, desliga o indicador e permite reaplicar filtros", () => {
+    const aplicados = com({ nome: "jo", funcao: "OPERADOR", habilitacao: "carga", situacao: "ativos" });
+    assert.equal(temFiltroAtivo(aplicados), true);
+    assert.deepEqual(ids(filtrarFuncionarios(LISTA, aplicados)), ["1"]);
+    assert.equal(temFiltroAtivo(FILTROS_VAZIOS), false);
+    assert.deepEqual(ids(filtrarFuncionarios(LISTA, FILTROS_VAZIOS)), ["1", "2", "3", "4", "5", "6"]);
+    assert.deepEqual(ids(filtrarFuncionarios(LISTA, aplicados)), ["1"]);
+  });
+});

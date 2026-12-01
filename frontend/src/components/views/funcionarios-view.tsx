@@ -289,15 +289,19 @@ export function FuncionariosView() {
               onChange={(e) => mudar({ situacao: e.target.value as FiltrosFuncionarios["situacao"] })}
               opcoes={OPCOES_SITUACAO}
             />
+            {filtrando && (
+              <div className="flex sm:col-span-2 lg:col-span-4 sm:justify-end">
+                <BotaoAcao variante="outline" tamanho="sm" onClick={() => setFiltros(FILTROS_VAZIOS)} className="w-full sm:w-auto">
+                  Limpar filtros
+                </BotaoAcao>
+              </div>
+            )}
           </div>
         )}
         {!lista && !erro && <p className="px-5 py-4 text-sm text-t2" role="status">Carregando…</p>}
         {lista && lista.length === 0 && <p className="px-5 py-4 text-sm text-t2">Nenhum funcionário cadastrado.</p>}
         {lista && lista.length > 0 && visiveis.length === 0 && (
-          <div role="status" className="flex flex-col items-start gap-3 px-5 py-4">
-            <p className="text-sm text-t2">Nenhum funcionário encontrado com esses filtros.</p>
-            <BotaoAcao variante="outline" tamanho="sm" onClick={() => setFiltros(FILTROS_VAZIOS)}>Limpar filtros</BotaoAcao>
-          </div>
+          <p role="status" className="px-5 py-4 text-sm text-t2">Nenhum funcionário encontrado com esses filtros.</p>
         )}
         {lista && visiveis.length > 0 && (
           <ul className="divide-y divide-line">
