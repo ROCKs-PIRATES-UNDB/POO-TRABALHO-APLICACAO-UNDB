@@ -13,11 +13,12 @@ export type EstadoDasOpcoes =
   | { status: "pronto"; vagas: OpcaoVaga[] }
   | { status: "erro"; mensagem: string };
 
-/** Rótulo de uma vaga indisponível que veio sem motivo (não deveria ocorrer; nunca mostra vazio). */
+/** Motivo exibido quando uma vaga indisponível chega sem motivo (nunca fica em branco). */
 export const MOTIVO_PADRAO = "Indisponível";
 
-export const rotuloDaVaga = (v: OpcaoVaga): string =>
-  v.disponivel ? `${v.codigo} · ${v.area}` : `${v.codigo} · ${v.motivo?.trim() || MOTIVO_PADRAO}`;
+/** Texto sob o código da vaga: a área, se serve; o motivo do servidor, se não serve. */
+export const detalheDaVaga = (v: OpcaoVaga): string =>
+  v.disponivel ? v.area : `Indisponível: ${v.motivo?.trim() || MOTIVO_PADRAO}`;
 
 /**
  * A vaga marcada no seletor: a escolha da pessoa enquanto ela ainda puder ser usada; senão a
@@ -27,21 +28,6 @@ export function vagaMarcada(vagas: readonly OpcaoVaga[], escolhida: string): str
   const atual = vagas.find((v) => v.vaga_id === escolhida);
   if (atual?.disponivel) return atual.vaga_id;
   return vagas.find((v) => v.disponivel)?.vaga_id ?? "";
-}
-
-export const ROTULO_SEM_VAGA = "Nenhuma vaga compatível";
-
-export interface OpcaoDoSeletor {
-  valor: string;
-  rotulo: string;
-  desabilitada: boolean;
-}
-
-/** Opções do `<select>`: uma por vaga, as indisponíveis desabilitadas e com o motivo no texto. */
-export function opcoesDoSeletor(vagas: readonly OpcaoVaga[], marcada: string): OpcaoDoSeletor[] {
-  const opcoes = vagas.map((v) => ({ valor: v.vaga_id, rotulo: rotuloDaVaga(v), desabilitada: !v.disponivel }));
-  // Sem vaga marcada, uma opção neutra (desabilitada) evita que o navegador mostre a primeira vaga.
-  return marcada === "" ? [{ valor: "", rotulo: ROTULO_SEM_VAGA, desabilitada: true }, ...opcoes] : opcoes;
 }
 
 export function resumoDasVagas(vagas: readonly OpcaoVaga[]): string {

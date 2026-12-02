@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { motoristasApi } from "@/api";
-import { mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
 import { ROTULO_FUNCAO } from "@/auth/permissoes";
 import { ContextPanel } from "@/components/layout/context-panel";
@@ -21,6 +20,7 @@ import {
   type NomeDoCadastro,
   type ResultadoDaBusca,
 } from "@/lib/motorista-por-documento";
+import { erroDaChegada, mensagemVigenteDaChegada, type ErroDaChegada } from "@/lib/erro-da-chegada";
 import { etapaLonga, rotuloCaracteristica } from "@/lib/terminal";
 import { motoristaIdDaPlaca } from "@/lib/transportadoras-do-motorista";
 import { montarHref } from "@/lib/terminal-contexto";
@@ -92,7 +92,7 @@ export function FormChegada() {
   const [d, setD] = useState<Rascunho>(VAZIO);
   const [tocados, setTocados] = useState<Set<CampoNovaOperacao>>(new Set());
   const [tentou, setTentou] = useState(false);
-  const [erroGeral, setErroGeral] = useState<string | null>(null);
+  const [erroEnvio, setErroEnvio] = useState<ErroDaChegada | null>(null);
   const [enviando, setEnviando] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // Nome que veio do cadastro (autopreenchimento) e o rascunho vigente para a resposta assíncrona.
@@ -129,6 +129,8 @@ export function FormChegada() {
 
   const sujo = JSON.stringify(d) !== JSON.stringify(VAZIO);
   const erros = useMemo(() => validarNovaOperacao(d), [d]);
+  // Um conflito de placa (já há operação ativa) deixa de valer assim que a placa digitada muda.
+  const erroGeral = mensagemVigenteDaChegada(erroEnvio, d.placa);
   const erroDe = (c: CampoNovaOperacao) => (tentou || tocados.has(c) ? erros[c] : undefined);
 
   // Atalho de preenchimento: caminhão com operação ativa na mesma placa (o servidor reaproveita o cadastro).
@@ -216,7 +218,7 @@ export function FormChegada() {
     e.preventDefault();
     if (enviando) return;
     setTentou(true);
-    setErroGeral(null);
+    setErroEnvio(null);
     if (Object.keys(erros).length) {
       const primeiro = ORDEM_CAMPOS.find((c) => erros[c]);
       formRef.current?.querySelector<HTMLElement>(`[data-campo="${primeiro}"]`)?.focus();
@@ -244,7 +246,7 @@ export function FormChegada() {
       router.push(FECHAR, { scroll: false });
     } catch (x) {
       setEnviando(false);
-      setErroGeral(mensagemDeErro(x, "Não foi possível registrar a chegada. Tente novamente."));
+      setErroEnvio(erroDaChegada(x, d.placa, "Não foi possível registrar a chegada. Tente novamente."));
     }
   }
 

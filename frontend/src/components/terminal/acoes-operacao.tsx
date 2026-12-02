@@ -14,6 +14,7 @@ import { operacoesApi } from "@/api";
 import { ErroApi, mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
 import { acoesDisponiveis, type AcaoPrincipal } from "@/auth/permissoes";
+import { avisoDeOcorrenciasAbertas, ocorrenciasAbertasNaLiberacao } from "@/lib/liberacao";
 import { vagaMarcada } from "@/lib/opcoes-de-entrada";
 import {
   INTERVALO_DA_PREVIA_MS,
@@ -388,6 +389,7 @@ function FormLiberar({ op, fechar }: { op: Operacao; fechar: () => void }) {
   const { executar } = useAcoes();
   const [erro, setErro] = useState<string | null>(null);
   const responsavel = useResponsavel();
+  const abertas = ocorrenciasAbertasNaLiberacao(op.ocorrencias);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -414,7 +416,25 @@ function FormLiberar({ op, fechar }: { op: Operacao; fechar: () => void }) {
           : "Operação concluída. "}
         Ao liberar, o atendimento termina e o caminhão deixa o terminal.
       </Nota>
-      <Rodape responsavel={responsavel} confirmar="Liberar caminhão" />
+      {abertas.length > 0 && (
+        <div role="alert">
+          <Nota tom="atencao">
+            <p className="font-medium">{avisoDeOcorrenciasAbertas(abertas.length)}</p>
+            <ul className="mt-2 flex flex-col gap-1.5">
+              {abertas.map((o) => (
+                <li key={o.id} className="text-t2">
+                  <span className="font-medium text-t1">{ROTULO_TIPO_OCORRENCIA[o.tipo]}</span>
+                  {" · "}
+                  {ROTULO_GRAVIDADE[o.severidade]}
+                  {": "}
+                  {o.descricao}
+                </li>
+              ))}
+            </ul>
+          </Nota>
+        </div>
+      )}
+      <Rodape responsavel={responsavel} confirmar={abertas.length > 0 ? "Liberar mesmo assim" : "Liberar caminhão"} />
     </form>
   );
 }
@@ -687,10 +707,15 @@ const juntarCodigos = (itens: Array<string | undefined>) => itens.filter(Boolean
  * alocação e a lista de vagas vêm do domínio (nada é decidido aqui).
  */
 export function AcoesOperacao({ op, t }: { op: Operacao; t: T }) {
-  const { pode } = useAuth();
+  const { pode, usuario } = useAuth();
   const [aberto, setAberto] = useState<Painel | null>(null);
-  // `acoes_permitidas` (servidor) diz o que o ESTADO permite; a permissão da função (`/auth/me`) decide quem vê o botão.
-  const { principal, principalPermitida: acaoPermitida, podeInterromper, podeCancelar } = acoesDisponiveis(op, pode);
+  // `acoes_permitidas` (servidor) diz o que o ESTADO permite; a permissão da função e a habilitação do usuário (`/auth/me`) decidem quem vê o botão.
+  const { principal, principalPermitida, habilitacaoFaltando, podeInterromper, podeCancelar } = acoesDisponiveis(
+    op,
+    pode,
+    usuario?.habilitacoes,
+  );
+  const acaoPermitida = principalPermitida && habilitacaoFaltando === null;
   const acao = principal ?? undefined;
   const podeOcorrencia = pode("registrar_ocorrencia") && op.estado !== "FINALIZADO";
   const previa = usePrevia(op.id, acao === "start" && acaoPermitida && aberto !== "start"); // pausa com o diálogo aberto: ele tem a sua consulta
@@ -763,6 +788,11 @@ export function AcoesOperacao({ op, t }: { op: Operacao; t: T }) {
             >
               {botao}
             </BotaoAcao>
+          ) : habilitacaoFaltando ? (
+            <p role="status" className="text-xs text-t1">
+              Esta operação é de {habilitacaoFaltando}, e seu cadastro não tem habilitação para {habilitacaoFaltando}. Por isso você não pode
+              iniciá-la. A habilitação é incluída no cadastro do funcionário, em Funcionários.
+            </p>
           ) : (
             <p className="text-xs text-t2">Esta etapa é realizada por outra função. Sua função não tem permissão para executá-la.</p>
           )}

@@ -4,7 +4,7 @@
  * pertence ao back-end. Aqui só há o nome de cada ação e a ligação entre a ação da tela e
  * o nome da permissão. A autorização final é sempre do servidor (403).
  */
-import type { AcaoOperacao } from "@/api/contrato";
+import type { AcaoOperacao, TipoOperacao } from "@/api/contrato";
 
 export const PERMISSOES = [
   "registrar_chegada",
@@ -60,20 +60,35 @@ export interface AcoesDisponiveis {
   principalPermitida: boolean;
   podeInterromper: boolean;
   podeCancelar: boolean;
+  /**
+   * Tipo da operação para o qual o usuário não tem habilitação, quando a ação principal é iniciar
+   * ou retomar e a função permite. O servidor recusa o início nesse caso (RF03), então a tela não
+   * oferece o botão. `null` quando não falta habilitação ou ela não é conhecida.
+   */
+  habilitacaoFaltando: TipoOperacao | null;
 }
 
 /**
  * Cruza o que o ESTADO da operação permite (`acoes_permitidas`, do servidor) com o que a FUNÇÃO
- * pode (`permissoes` de `/auth/me`). Só decide o que mostrar: o servidor confere de novo (403/409).
+ * pode (`permissoes` de `/auth/me`) e, para iniciar, com as habilitações do usuário (`habilitacoes`
+ * de `/auth/me`, comparadas com o tipo da operação). Só decide o que mostrar: o servidor confere
+ * de novo (403/409).
  */
 export function acoesDisponiveis(
-  op: { estado: string; acoes_permitidas: readonly AcaoOperacao[] },
+  op: { estado: string; acoes_permitidas: readonly AcaoOperacao[]; tipo?: TipoOperacao },
   pode: (permissao: Permissao) => boolean,
+  habilitacoes?: readonly TipoOperacao[],
 ): AcoesDisponiveis {
   const principal = ACOES_PRINCIPAIS.find((a) => op.acoes_permitidas.includes(a)) ?? null;
+  const principalPermitida = principal !== null && pode(PERMISSAO_DA_ACAO[principal]);
+  const habilitacaoFaltando =
+    principal === "start" && principalPermitida && op.tipo !== undefined && habilitacoes !== undefined && !habilitacoes.includes(op.tipo)
+      ? op.tipo
+      : null;
   return {
     principal,
-    principalPermitida: principal !== null && pode(PERMISSAO_DA_ACAO[principal]),
+    principalPermitida,
+    habilitacaoFaltando,
     // Interromper só é oferecido durante a execução (as demais etapas não têm o que interromper na tela).
     podeInterromper: op.estado === "EM_OPERACAO" && op.acoes_permitidas.includes("interrupt") && pode(PERMISSAO_DA_ACAO.interrupt),
     podeCancelar: op.acoes_permitidas.includes("cancel") && pode(PERMISSAO_DA_ACAO.cancel),

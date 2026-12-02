@@ -43,8 +43,9 @@ qualquer operação"). SUPERVISOR e ADMINISTRADOR recebem **403** `PERMISSAO_NEG
 descarga) recebe **409** `REGRA_VIOLADA`. Regra para o Front: **403 = falta de permissão da função**
 (esconda a ação); **409 = conflito de estado ou de regra** (mostre a mensagem). A lista
 `permissoes` de `/auth/me` e do login é exatamente a matriz acima (testado por função): só quem tem
-`iniciar_operacao` na lista deve ver o botão "Iniciar/Retomar". A habilitação por tipo não aparece
-em `permissoes`; ela só é conferida pelo servidor.
+`iniciar_operacao` na lista deve ver o botão "Iniciar/Retomar". A habilitação por tipo não é uma permissão: `/auth/me` e o login a trazem em `habilitacoes`
+(`carga`, `descarga`). O Front compara `habilitacoes` com o `tipo` da operação e, sem a habilitação,
+não oferece "Iniciar/Retomar" e informa o motivo; o servidor continua conferindo (409).
 
 ### Compatibilidade da carga com vagas e docas
 

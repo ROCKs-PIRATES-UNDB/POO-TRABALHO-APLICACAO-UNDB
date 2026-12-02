@@ -165,6 +165,8 @@ class TestInterrupcaoRetomadaECancelamento:
         assert corpo["estado"] == "AGUARDANDO_RECURSO"
         assert corpo["vaga"] and corpo["doca"] is None and corpo["equipamento"] is None
         assert [o["tipo"] for o in corpo["ocorrencias"]] == ["ATRASO"]
+        # O motivo informado é a descrição da ocorrência (não só do histórico).
+        assert [o["descricao"] for o in corpo["ocorrencias"]] == ["Chuva forte no cais"]
         assert _ocupados(engine) == {"vaga": 1, "doca": 0, "equipamento": 0}
 
     def test_retomar_realoca_e_encerra_a_interrupcao(self, http, h, engine):

@@ -226,8 +226,8 @@ interativa em <http://localhost:8000/api/v1/docs>. Para uma execução local com
 `ENV=development` no `.env` usado pelo Compose; para simular produção, use `ENV=production` (ou
 remova a linha). Mudar `ENV` exige recriar o contêiner da API (`docker compose up -d`).
 
-**Requisitos para uma futura implantação** (nada disto é feito pelo projeto; é a lista do que a
-pessoa que implantar precisa definir):
+**Configuração para produção.** O projeto não inclui infraestrutura de implantação; para publicar a
+API é preciso definir:
 
 - `ENV=production`, `DATABASE_URL` e `AUTH_SECRET_KEY` (≥ 32 caracteres, aleatória) vindos do
   ambiente, nunca do repositório.

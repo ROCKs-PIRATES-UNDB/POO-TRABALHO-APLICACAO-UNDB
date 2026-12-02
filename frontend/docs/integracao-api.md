@@ -31,7 +31,14 @@ Fontes: `server/docs/contrato-api-v1-frontend.md`, `server/docs/openapi-v1.json`
 
 - A UI usa a lista `permissoes` de `/auth/me`, sem matriz duplicada. `PERMISSAO_DA_ACAO` só liga cada ação do servidor (`acoes_permitidas`) à permissão correspondente.
 - Um botão aparece habilitado quando **o estado permite** (`acoes_permitidas`) **e a função tem a permissão**. Só o OPERADOR tem `iniciar_operacao` (iniciar, retomar e prévia de alocação).
+- Iniciar e retomar também exigem habilitação para o tipo da operação (RF03). `/auth/me` traz `habilitacoes`; `acoesDisponiveis` compara com `op.tipo` e, sem a habilitação, o painel "Próximo passo" mostra o motivo no lugar do botão e não consulta a prévia. O servidor continua recusando (409) se o pedido chegar.
 - 403 = falta de permissão; 409 = conflito de regra/estado (a mensagem do servidor é exibida). A decisão final é sempre do servidor.
+
+### Avisos antes de confirmar
+
+- **Liberar caminhão:** o diálogo lista as ocorrências abertas da operação (tipo, gravidade e descrição; `lib/liberacao.ts`) e troca o botão para "Liberar mesmo assim". A liberação não resolve ocorrências: elas continuam abertas em Ocorrências. A ocorrência de cancelamento não entra na lista porque o diálogo já informa o cancelamento e o motivo.
+- **Registrar chegada:** o conflito "placa já possui operação ativa" (409) fica ligado à placa enviada e some quando a placa digitada muda (`lib/erro-da-chegada.ts`). Erros que não dependem da placa permanecem até o próximo envio.
+- **Funcionários:** ao confirmar com erro, o foco vai para o primeiro campo inválido em "Novo funcionário", "Criar acesso" e "Redefinir senha" (`lib/validacao-de-acesso.ts`).
 
 ## Cobertura dos endpoints
 
@@ -75,7 +82,7 @@ O Terminal precisa do detalhe de cada operação ativa (histórico, ocorrências
 | Detalhe em lote | `GET /operations/active-details` (`operacoesApi.listarDetalhesDasOperacoesAtivas`) | `OperacaoResposta[]`: o mesmo detalhe individual, de TODAS as operações ativas, em uma consulta | `store/carregar-terminal.ts`, a única fonte de `operacoes` do Terminal |
 
 - As operações "ativas" e a ordem (chegada mais antiga primeiro) são as de `GET /operations`; cada item do lote é idêntico ao de `GET /operations/{id}` (o back-end tem testes de paridade). Lista vazia quando não há ativas. Qualquer usuário autenticado lê; não há regra por função.
-- Antes, o carregamento fazia `GET /operations` e depois um `GET /operations/{id}` por operação ativa (N+1, concorrência 6), a cada ciclo. Agora são 6 leituras paralelas por ciclo, **independentes do número de operações**: recursos, painel, fila, lote de detalhes, contagem de finalizadas e ocorrências abertas (mais `GET /employees` para o administrador).
+- O carregamento usa o lote em vez de um `GET /operations/{id}` por operação ativa (evita o N+1): cada ciclo faz 6 leituras paralelas, **independentes do número de operações**: recursos, painel, fila, lote de detalhes, contagem de finalizadas e ocorrências abertas (mais `GET /employees` para o administrador).
 - Os ciclos continuam os mesmos: carga inicial, a cada 30 s com a aba visível, ao voltar para a aba e após cada ação (releitura forçada). Leituras simultâneas sem `forcar` compartilham a leitura em andamento. Todas as telas leem a mesma fotografia (`terminal-dados.ts`); navegar entre elas não consulta a API.
 - Erro no lote segue o fluxo de qualquer leitura: o carregamento rejeita com `ErroApi` e a fotografia mantém os últimos dados com o aviso de desatualizados.
 
@@ -122,17 +129,17 @@ O campo **Descrição da carga** do formulário de chegada oferece descrições 
 
 ## Vagas compatíveis na entrada
 
-Ao autorizar a entrada, o seletor de vaga mostra o que o servidor diz sobre cada vaga **para a carga daquela operação**: as que não servem aparecem desabilitadas, com o motivo no texto da opção. O front não decide nada disso.
+Ao autorizar a entrada, a lista de vagas mostra o que o servidor diz sobre cada vaga **para a carga daquela operação**: todas aparecem, e as que não servem ficam desabilitadas, com o motivo escrito sob o código. O front não decide nada disso.
 
 - **Endpoint:** `GET /operations/{id}/yard-entry-options` (`operacoesApi.opcoesDeEntrada`, aceita `AbortSignal`), só leitura e sem trava. Resposta `{ vagas: [{ vaga_id, codigo, area, disponivel, motivo }] }`; `motivo` é o **primeiro** motivo do domínio (`Ocupada`, `Em manutenção`, `Indisponível`, `Área interditada`, `Área sem refrigeração`, `Área não autorizada para carga perigosa`) e `null` quando `disponivel`. Mesma permissão de autorizar a entrada (401/403/404); **409** se a operação não está liberada para entrada.
-- **Autoridade:** a lista é um retrato. Quem decide é `POST .../yard-entry`, que revalida sob trava e pode recusar (409) se algo mudou. O texto do 409 agora traz o motivo (`Vaga indisponível ou inadequada para a carga. Motivo: Ocupada.`) e é mostrado como vem.
+- **Autoridade:** a lista é um retrato. Quem decide é `POST .../yard-entry`, que revalida sob trava e pode recusar (409) se algo mudou. O texto do 409 traz o motivo (`Vaga indisponível ou inadequada para a carga. Motivo: Ocupada.`) e é mostrado como vem.
 - **Quando carrega:** ao abrir o formulário de entrada (`useOpcoesDeEntrada`), **só para aquela operação**; não há consulta para todas as operações na montagem do terminal. Relê em silêncio quando o terminal é atualizado e depois de um 409. Trocar de operação ou fechar cancela a consulta e descarta a resposta tardia.
 - **Áreas compartilháveis:** a carga comum pode aparecer como compatível com vagas de áreas especiais (autorizadas para perigosa ou refrigeradas), sempre depois das convencionais na lista; carga perigosa e refrigerada só veem como compatíveis as vagas de área autorizada e refrigerada. A regra é do servidor; o front só apresenta.
-- **Seleção:** vem marcada a primeira vaga **compatível na ordem recebida do servidor** (a de preferência do domínio; nunca uma desabilitada); se a escolhida deixa de servir após uma releitura, cai na primeira compatível. Sem nenhuma, nada fica marcado, o seletor mostra "Nenhuma vaga compatível", a mensagem explica e **Autorizar entrada** fica desabilitado.
-- **Carregando e falha:** enquanto consulta, aviso no lugar do seletor (nada de opções antigas, e confirmar fica desabilitado). Se a consulta falha, mensagem com **Tentar novamente**; as vagas **não** são liberadas por falta de resposta.
-- **Teclado e acessibilidade:** `<select>` nativo (`CampoSelecao`), com `<option disabled>`: setas e digitação pulam as desabilitadas, o leitor de tela as lê como indisponíveis e o motivo está no texto, não na cor.
-- **O botão "Próximo passo":** não depende mais de saber se há vaga (isso exigiria consultar todas as operações); abre o formulário, que mostra o estado.
-- **Arquivos:** `lib/opcoes-de-entrada.ts` (rótulos, vaga marcada, carregador com cancelamento), `components/terminal/campo-de-vaga.tsx` (estados do seletor), hook `use-opcoes-de-entrada.ts`, adaptador `adaptarOpcoesDeEntrada` e serviço em `api/servicos/operacoes.ts`, com testes ao lado.
+- **Seleção:** vem marcada a primeira vaga **compatível na ordem recebida do servidor** (a de preferência do domínio; nunca uma desabilitada); se a escolhida deixa de servir após uma releitura, cai na primeira compatível. Sem nenhuma, nada fica marcado, a mensagem "Nenhuma vaga compatível disponível no momento" aparece acima de uma lista só de vagas desabilitadas com o motivo, e **Autorizar entrada** fica desabilitado.
+- **Carregando e falha:** enquanto consulta, aviso no lugar da lista (nada de opções antigas, e confirmar fica desabilitado). Se a consulta falha, mensagem com **Tentar novamente**; as vagas **não** são liberadas por falta de resposta.
+- **Teclado e acessibilidade:** grupo de botões de rádio (`GrupoEscolha` e `Escolha`) com `<input type="radio" disabled>` nas indisponíveis: as setas pulam as desabilitadas, o leitor de tela as lê como indisponíveis, e a situação ("Compatível"/"Indisponível") e o motivo estão em texto, não só na cor.
+- **O botão "Próximo passo":** não depende de saber se há vaga (isso exigiria consultar todas as operações); abre o formulário, que mostra o estado.
+- **Arquivos:** `lib/opcoes-de-entrada.ts` (detalhe de cada vaga, vaga marcada, carregador com cancelamento), `components/terminal/campo-de-vaga.tsx` (estados da lista), hook `use-opcoes-de-entrada.ts`, adaptador `adaptarOpcoesDeEntrada` e serviço em `api/servicos/operacoes.ts`, com testes ao lado.
 
 ## Observações sobre o contrato
 

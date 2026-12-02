@@ -27,11 +27,17 @@ function html(estado: EstadoDasOpcoes, escolhida = "") {
   );
 }
 
-const opcao = (marcacao: string, codigo: string) => {
-  const m = marcacao.match(new RegExp(`<option[^>]*value="id-${codigo}"[^>]*>[^<]*</option>`));
-  assert.ok(m, `opção ${codigo} não encontrada`);
-  return m[0];
+/** A vaga na lista: a tag do `<input>` radio (estado) e o texto do rótulo que o envolve. */
+const vaga = (marcacao: string, codigo: string) => {
+  const rotulo = [...marcacao.matchAll(/<label[^>]*>(.*?)<\/label>/g)].find((m) => m[1].includes(`value="id-${codigo}"`));
+  assert.ok(rotulo, `vaga ${codigo} não encontrada`);
+  return {
+    entrada: rotulo[1].match(/<input[^>]*>/)![0],
+    texto: rotulo[1].replace(/<input[^>]*>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+  };
 };
+const desabilitada = (m: string, c: string) => /\sdisabled=""/.test(vaga(m, c).entrada);
+const marcada = (m: string, c: string) => /\schecked=""/.test(vaga(m, c).entrada);
 
 describe("CampoDeVaga · pronto", () => {
   const estado: EstadoDasOpcoes = {
@@ -39,45 +45,44 @@ describe("CampoDeVaga · pronto", () => {
     vagas: [v("V-01"), v("V-02"), v("V-04", "Área sem refrigeração", "Câmara fria"), v("V-05", "Ocupada", "Câmara fria"), v("V-06", "Área interditada", "Pátio B")],
   };
 
-  test("compatíveis habilitadas, incompatíveis desabilitadas com o motivo no texto", () => {
+  test("todas as vagas aparecem: compatíveis habilitadas, indisponíveis desabilitadas e com o motivo escrito", () => {
     const h = html(estado);
-    assert.doesNotMatch(opcao(h, "V-01"), /disabled/);
-    assert.doesNotMatch(opcao(h, "V-02"), /disabled/);
-    for (const [cod, texto] of [
-      ["V-04", "V-04 · Área sem refrigeração"],
-      ["V-05", "V-05 · Ocupada"],
-      ["V-06", "V-06 · Área interditada"],
+    assert.equal((h.match(/type="radio"/g) ?? []).length, 5);
+    assert.equal(desabilitada(h, "V-01"), false);
+    assert.equal(desabilitada(h, "V-02"), false);
+    for (const [cod, motivo] of [
+      ["V-04", "Indisponível: Área sem refrigeração"],
+      ["V-05", "Indisponível: Ocupada"],
+      ["V-06", "Indisponível: Área interditada"],
     ]) {
-      assert.match(opcao(h, cod), /disabled/);
-      assert.ok(opcao(h, cod).includes(texto), texto);
+      assert.equal(desabilitada(h, cod), true, cod);
+      assert.ok(vaga(h, cod).texto.includes(motivo), motivo);
+      assert.ok(vaga(h, cod).texto.endsWith("Indisponível"), "situação também em texto");
     }
-    assert.ok(opcao(h, "V-01").includes("V-01 · Pátio A"));
+    assert.equal(vaga(h, "V-01").texto, "V-01 Pátio A Compatível");
   });
 
-  test("a primeira compatível vem marcada e a lista não tem opção neutra", () => {
+  test("a primeira compatível vem marcada e o aviso de 'nenhuma vaga' não aparece", () => {
     const h = html(estado);
-    assert.match(opcao(h, "V-01"), /selected/);
-    assert.doesNotMatch(opcao(h, "V-04"), /selected/);
+    assert.equal(marcada(h, "V-01"), true);
+    assert.equal(marcada(h, "V-02"), false);
+    assert.equal(marcada(h, "V-04"), false);
     assert.equal(h.includes("Nenhuma vaga compatível"), false);
     assert.ok(h.includes("2 vagas compatíveis de 5."));
   });
 
   test("a escolha da pessoa se mantém enquanto serve", () => {
-    assert.match(opcao(html(estado, "id-V-02"), "V-02"), /selected/);
+    assert.equal(marcada(html(estado, "id-V-02"), "V-02"), true);
   });
 
   test("escolha que virou incompatível não fica marcada", () => {
     const h = html(estado, "id-V-04");
-    assert.doesNotMatch(opcao(h, "V-04"), /selected/);
-    assert.match(opcao(h, "V-01"), /selected/);
+    assert.equal(marcada(h, "V-04"), false);
+    assert.equal(marcada(h, "V-01"), true);
   });
 
-  test("seletor rotulado e com ajuda ligada por aria-describedby", () => {
-    const h = html(estado);
-    assert.match(h, /<label[^>]*for="([^"]+)"[^>]*>Vaga no pátio<\/label>/);
-    const id = h.match(/<select[^>]*id="([^"]+)"/)![1];
-    assert.match(h, new RegExp(`<label[^>]*for="${id}"`));
-    assert.match(h, new RegExp(`aria-describedby="${id}-dica"`));
+  test("grupo com legenda 'Vaga no pátio' (fieldset)", () => {
+    assert.match(html(estado), /<fieldset[^>]*>\s*<legend[^>]*>Vaga no pátio<\/legend>/);
   });
 });
 
@@ -89,34 +94,31 @@ describe("CampoDeVaga · nenhuma vaga compatível", () => {
 
   test("mostra as vagas com seus motivos, todas desabilitadas, e a mensagem", () => {
     const h = html(estado);
-    for (const cod of ["V-01", "V-02"]) assert.match(opcao(h, cod), /disabled/);
-    assert.ok(h.includes("V-01 · Área sem refrigeração") && h.includes("V-02 · Ocupada"));
+    for (const cod of ["V-01", "V-02"]) assert.equal(desabilitada(h, cod), true);
+    assert.ok(h.includes("Indisponível: Área sem refrigeração") && h.includes("Indisponível: Ocupada"));
     assert.ok(h.includes("Nenhuma vaga compatível disponível no momento."));
     assert.match(h, /role="status"/);
   });
 
-  test("nada marcado: a opção neutra (valor vazio, desabilitada) é a exibida", () => {
+  test("nada marcado", () => {
     const h = html(estado);
-    assert.match(h, /<option[^>]*value=""[^>]*disabled[^>]*>Nenhuma vaga compatível<\/option>/);
-    assert.doesNotMatch(opcao(h, "V-01"), /selected/);
-    assert.match(h, /<select[^>]*value=""|<option[^>]*value=""[^>]*selected/);
+    assert.equal(marcada(h, "V-01") || marcada(h, "V-02"), false);
   });
 });
 
 describe("CampoDeVaga · carregando e erro", () => {
-  test("carregando: aviso, sem seletor (nada de opções antigas)", () => {
+  test("carregando: aviso, sem lista (nada de opções antigas)", () => {
     const h = html({ status: "carregando" });
     assert.ok(h.includes("Consultando as vagas compatíveis com a carga"));
-    assert.equal(h.includes("<select"), false);
+    assert.equal(h.includes("<input"), false);
     assert.match(h, /role="status"/);
   });
 
-  test("erro: mensagem e 'Tentar novamente', sem seletor e sem vagas liberadas", () => {
+  test("erro: mensagem e 'Tentar novamente', sem lista e sem vagas liberadas", () => {
     const h = html({ status: "erro", mensagem: "Não foi possível consultar as vagas." });
     assert.ok(h.includes("Não foi possível consultar as vagas."));
     assert.ok(h.includes("Tentar novamente"));
-    assert.equal(h.includes("<select"), false);
-    assert.equal(h.includes("<option"), false);
+    assert.equal(h.includes("<input"), false);
     assert.match(h, /role="alert"/);
   });
 });

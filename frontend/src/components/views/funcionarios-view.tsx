@@ -1,7 +1,7 @@
 "use client";
 
 import { KeyRound, Pencil, Plus, UserPlus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { funcionariosApi, type FuncaoFuncionario, type FuncionarioResposta, type TipoOperacao } from "@/api";
 import { mensagemDeErro } from "@/api/erros";
 import { useAuth } from "@/auth/auth-provider";
@@ -12,12 +12,11 @@ import { CampoSelecao, CampoTexto, Erro, Escolha, GrupoEscolha } from "@/compone
 import { Dialogo } from "@/components/terminal/dialogo";
 import { Badge } from "@/components/ui/badge";
 import { FILTROS_VAZIOS, filtrarFuncionarios, temFiltroAtivo, type FiltrosFuncionarios } from "@/lib/filtrar-funcionarios";
+import { MAXIMO_SENHA, MINIMO_SENHA, errosDeAcesso, primeiroCampoComErro, type CamposExigidos } from "@/lib/validacao-de-acesso";
 import { avisar } from "@/store/avisos";
 
 const FUNCOES = Object.keys(ROTULO_FUNCAO) as FuncaoFuncionario[];
 const TIPOS: TipoOperacao[] = ["carga", "descarga"];
-const MINIMO_SENHA = 12;
-const MAXIMO_SENHA = 128;
 
 const OPCOES_FUNCAO = [
   { valor: "todas", rotulo: "Todas" },
@@ -57,10 +56,10 @@ function Habilitacoes({ valor, aoMudar }: { valor: TipoOperacao[]; aoMudar: (v: 
   );
 }
 
-const erroSenha = (senha: string) =>
-  senha.length < MINIMO_SENHA || senha.length > MAXIMO_SENHA
-    ? `A senha deve ter de ${MINIMO_SENHA} a ${MAXIMO_SENHA} caracteres.`
-    : undefined;
+/** Leva o foco ao primeiro campo recusado do formulário (os campos têm `data-campo`). */
+function focarPrimeiroInvalido(form: HTMLFormElement | null, campo: string | null) {
+  if (campo) form?.querySelector<HTMLElement>(`[data-campo="${campo}"]`)?.focus();
+}
 
 function FormFuncionario({ modo, fechar, aoSalvar }: { modo: Extract<Modo, { tipo: "criar" | "editar" }>; fechar: () => void; aoSalvar: () => void }) {
   const editando = modo.tipo === "editar" ? modo.f : null;
@@ -73,13 +72,20 @@ function FormFuncionario({ modo, fechar, aoSalvar }: { modo: Extract<Modo, { tip
   const [tentou, setTentou] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const exigidos: CamposExigidos = { nome: true, login: !editando, senha: !editando };
+  const erros = errosDeAcesso({ nome, login, senha }, exigidos);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (enviando) return;
     setTentou(true);
     setErro(null);
-    if (!nome.trim() || (!editando && (!login.trim() || erroSenha(senha)))) return;
+    const invalido = primeiroCampoComErro(erros);
+    if (invalido) {
+      focarPrimeiroInvalido(formRef.current, invalido);
+      return;
+    }
     setEnviando(true);
     try {
       if (editando) {
@@ -98,13 +104,13 @@ function FormFuncionario({ modo, fechar, aoSalvar }: { modo: Extract<Modo, { tip
   }
 
   return (
-    <form noValidate onSubmit={enviar} className="flex flex-col gap-4">
+    <form ref={formRef} noValidate onSubmit={enviar} className="flex flex-col gap-4">
       {erro && (
         <div role="alert">
           <Erro>{erro}</Erro>
         </div>
       )}
-      <CampoTexto rotulo="Nome" autoFocus value={nome} onChange={(e) => setNome(e.target.value)} erro={tentou && !nome.trim() ? "Informe o nome." : undefined} />
+      <CampoTexto rotulo="Nome" data-campo="nome" autoFocus value={nome} onChange={(e) => setNome(e.target.value)} erro={tentou ? erros.nome : undefined} />
       <CampoSelecao
         rotulo="Função"
         value={funcao}
@@ -118,14 +124,15 @@ function FormFuncionario({ modo, fechar, aoSalvar }: { modo: Extract<Modo, { tip
         </GrupoEscolha>
       ) : (
         <>
-          <CampoTexto rotulo="Login" autoComplete="off" autoCapitalize="none" value={login} onChange={(e) => setLogin(e.target.value)} erro={tentou && !login.trim() ? "Informe o login." : undefined} />
+          <CampoTexto rotulo="Login" data-campo="login" autoComplete="off" autoCapitalize="none" value={login} onChange={(e) => setLogin(e.target.value)} erro={tentou ? erros.login : undefined} />
           <CampoTexto
             rotulo="Senha inicial"
+            data-campo="senha"
             type="password"
             autoComplete="new-password"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
-            erro={tentou ? erroSenha(senha) : undefined}
+            erro={tentou ? erros.senha : undefined}
             dica={`De ${MINIMO_SENHA} a ${MAXIMO_SENHA} caracteres.`}
           />
         </>
@@ -148,13 +155,19 @@ function FormCredencial({ modo, fechar }: { modo: Extract<Modo, { tipo: "senha" 
   const [tentou, setTentou] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const erros = errosDeAcesso({ login, senha }, { login: acesso, senha: true });
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (enviando) return;
     setTentou(true);
     setErro(null);
-    if (erroSenha(senha) || (acesso && !login.trim())) return;
+    const invalido = primeiroCampoComErro(erros);
+    if (invalido) {
+      focarPrimeiroInvalido(formRef.current, invalido);
+      return;
+    }
     setEnviando(true);
     try {
       if (acesso) await funcionariosApi.criarAcesso(modo.f.id, { login: login.trim(), senha });
@@ -168,21 +181,22 @@ function FormCredencial({ modo, fechar }: { modo: Extract<Modo, { tipo: "senha" 
   }
 
   return (
-    <form noValidate onSubmit={enviar} className="flex flex-col gap-4">
+    <form ref={formRef} noValidate onSubmit={enviar} className="flex flex-col gap-4">
       {erro && (
         <div role="alert">
           <Erro>{erro}</Erro>
         </div>
       )}
-      {acesso && <CampoTexto rotulo="Login" autoFocus autoComplete="off" autoCapitalize="none" value={login} onChange={(e) => setLogin(e.target.value)} erro={tentou && !login.trim() ? "Informe o login." : undefined} />}
+      {acesso && <CampoTexto rotulo="Login" data-campo="login" autoFocus autoComplete="off" autoCapitalize="none" value={login} onChange={(e) => setLogin(e.target.value)} erro={tentou ? erros.login : undefined} />}
       <CampoTexto
         rotulo={acesso ? "Senha" : "Nova senha"}
+        data-campo="senha"
         type="password"
         autoFocus={!acesso}
         autoComplete="new-password"
         value={senha}
         onChange={(e) => setSenha(e.target.value)}
-        erro={tentou ? erroSenha(senha) : undefined}
+        erro={tentou ? erros.senha : undefined}
         dica={`De ${MINIMO_SENHA} a ${MAXIMO_SENHA} caracteres.${acesso ? "" : " Os acessos abertos desta conta deixam de valer."}`}
       />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -4,10 +4,8 @@ import type { OpcaoVaga } from "@/types/terminal-proposto";
 import {
   CarregadorDeOpcoesDeEntrada,
   MOTIVO_PADRAO,
-  ROTULO_SEM_VAGA,
-  opcoesDoSeletor,
+  detalheDaVaga,
   resumoDasVagas,
-  rotuloDaVaga,
   vagaMarcada,
   type EstadoDasOpcoes,
 } from "./opcoes-de-entrada";
@@ -25,18 +23,17 @@ const V02 = vaga("V-02");
 const V04 = vaga("V-04", "Área sem refrigeração", "Câmara fria");
 const V05 = vaga("V-05", "Ocupada", "Câmara fria");
 
-describe("rotuloDaVaga", () => {
-  test("compatível: código e área, sem mensagem extra", () => {
-    assert.equal(rotuloDaVaga(V01), "V-01 · Pátio A");
+describe("detalheDaVaga", () => {
+  test("compatível: a área, sem mensagem extra", () => {
+    assert.equal(detalheDaVaga(V01), "Pátio A");
   });
-  test("incompatível: código e o motivo do servidor", () => {
-    assert.equal(rotuloDaVaga(V04), "V-04 · Área sem refrigeração");
-    assert.equal(rotuloDaVaga(V05), "V-05 · Ocupada");
+  test("incompatível: o motivo do servidor", () => {
+    assert.equal(detalheDaVaga(V04), "Indisponível: Área sem refrigeração");
+    assert.equal(detalheDaVaga(V05), "Indisponível: Ocupada");
   });
   test("indisponível sem motivo nunca fica em branco nem vira 'null'", () => {
     for (const motivo of [null, "", "   "]) {
-      const r = rotuloDaVaga({ ...V04, motivo });
-      assert.equal(r, `V-04 · ${MOTIVO_PADRAO}`);
+      assert.equal(detalheDaVaga({ ...V04, motivo }), `Indisponível: ${MOTIVO_PADRAO}`);
     }
   });
 });
@@ -56,30 +53,6 @@ describe("vagaMarcada", () => {
     assert.equal(vagaMarcada([V04, V05], ""), "");
     assert.equal(vagaMarcada([V04, V05], "id-V-04"), "");
     assert.equal(vagaMarcada([], ""), "");
-  });
-});
-
-describe("opcoesDoSeletor", () => {
-  test("indisponíveis desabilitadas, compatíveis não; ordem do servidor", () => {
-    const o = opcoesDoSeletor([V01, V04, V05, V02], "id-V-01");
-    assert.deepEqual(
-      o.map((x) => [x.rotulo, x.desabilitada]),
-      [
-        ["V-01 · Pátio A", false],
-        ["V-04 · Área sem refrigeração", true],
-        ["V-05 · Ocupada", true],
-        ["V-02 · Pátio A", false],
-      ],
-    );
-  });
-  test("sem vaga marcada entra uma opção neutra desabilitada, com valor vazio", () => {
-    const o = opcoesDoSeletor([V04, V05], "");
-    assert.deepEqual(o[0], { valor: "", rotulo: ROTULO_SEM_VAGA, desabilitada: true });
-    assert.equal(o.length, 3);
-    assert.equal(o.slice(1).every((x) => x.desabilitada), true);
-  });
-  test("com vaga marcada não há opção neutra", () => {
-    assert.equal(opcoesDoSeletor([V01], "id-V-01").some((x) => x.valor === ""), false);
   });
 });
 
