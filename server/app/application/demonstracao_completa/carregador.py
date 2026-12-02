@@ -28,7 +28,11 @@ from app.application.acesso import (
 )
 from app.application.autenticacao import ServicoDeSenha, validar_senha_nova
 from app.application.casos_de_uso.consultas import FUSO_PADRAO_DO_TERMINAL
-from app.application.demonstracao import CarregarRecursosDeDemonstracao
+from app.application.demonstracao import (
+    CarregarRecursosDeDemonstracao,
+    categoria_pelo_nome,
+    chaves_de_recursos,
+)
 from app.application.demonstracao_completa import catalogo as cat
 from app.application.demonstracao_completa.linha_do_tempo import ErroDaDemonstracao, LinhaDoTempo
 from app.application.demonstracao_completa.maquina import Maquina
@@ -41,7 +45,7 @@ from app.domain.cadastro import Funcionario
 from app.domain.contexto import Contexto
 from app.domain.erros import ErroDeValidacao
 from app.domain.recursos import Area, Doca, Equipamento, Vaga
-from app.domain.tipos import EstadoCaminhao, EstadoRecurso, FuncaoFuncionario
+from app.domain.tipos import EstadoCaminhao, EstadoRecurso, FuncaoFuncionario, TipoRecurso
 
 
 class DemonstracaoRecusada(ErroDaDemonstracao):
@@ -95,17 +99,23 @@ class CarregarRecursosAdicionais:
                     nova = Area(ctx.novo_id(), nome, refrigerada, perigosa)
                     recursos.areas.append(nova)
                     areas[_chave(nome)] = nova
-            vagas = {_chave(v.codigo) for v in recursos.vagas}
+            vagas = chaves_de_recursos(
+                (v.codigo for v in recursos.vagas), recursos, TipoRecurso.VAGA
+            )
             for codigo, nome_da_area in cat.VAGAS_ADICIONAIS:
                 if _chave(codigo) not in vagas:
                     recursos.vagas.append(Vaga(ctx.novo_id(), codigo, areas[_chave(nome_da_area)]))
-            docas = {_chave(d.codigo) for d in recursos.docas}
+            docas = chaves_de_recursos(
+                (d.codigo for d in recursos.docas), recursos, TipoRecurso.DOCA
+            )
             for codigo, nome_da_area, tipo in cat.DOCAS_ADICIONAIS:
                 if _chave(codigo) not in docas:
                     recursos.docas.append(
                         Doca(ctx.novo_id(), codigo, areas[_chave(nome_da_area)], tipo=tipo)
                     )
-            equipamentos = {_chave(e.nome) for e in recursos.equipamentos}
+            equipamentos = chaves_de_recursos(
+                (e.nome for e in recursos.equipamentos), recursos, TipoRecurso.EQUIPAMENTO
+            )
             for nome, tipos, fragil in cat.EQUIPAMENTOS_ADICIONAIS:
                 if _chave(nome) not in equipamentos:
                     recursos.equipamentos.append(
@@ -114,6 +124,7 @@ class CarregarRecursosAdicionais:
                             nome,
                             tipos_compativeis=tipos,
                             aceita_carga_fragil=fragil,
+                            categoria=categoria_pelo_nome(nome),
                         )
                     )
             uow.recursos.salvar(recursos, ctx.instante)

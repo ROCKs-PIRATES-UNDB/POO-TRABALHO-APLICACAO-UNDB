@@ -28,6 +28,8 @@ MUTANTES = {
     "execucao.py",
     "ocorrencias.py",
     "recursos_admin.py",
+    # RF10
+    "capacidade.py",
 }
 
 

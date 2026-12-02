@@ -784,6 +784,74 @@ def test_carga_parcial_de_recursos_e_recusada_sem_completar():
         assert retrato(b.motor) == antes  # não completou as vagas, docas e equipamentos que faltam
 
 
+def _desativar_livres_da_demonstracao(b: Banco) -> list[tuple[str, str, str]]:
+    """Desativa, pelo caso de uso real do RF10, um recurso livre de cada tipo: um do seed base e um
+    do adicional. Devolve (tabela, coluna, valor) de cada um."""
+    from app.application.casos_de_uso import ComandoDesativarRecurso, DesativarRecurso
+    from app.domain.tipos import TipoRecurso
+
+    alvos = [
+        (TipoRecurso.VAGA, "vaga", "codigo", "V-05"),  # base
+        (TipoRecurso.VAGA, "vaga", "codigo", "V-10"),  # adicional
+        (TipoRecurso.DOCA, "doca", "codigo", "D-01"),  # base
+        (TipoRecurso.DOCA, "doca", "codigo", "D-06"),  # adicional
+        (TipoRecurso.EQUIPAMENTO, "equipamento", "nome", "Ponte rolante 1"),  # base
+        (TipoRecurso.EQUIPAMENTO, "equipamento", "nome", "Esteira de carga 1"),  # adicional
+    ]
+    caso = DesativarRecurso(b.fabrica, RelogioFixo(AGORA))
+    for tipo, tabela, coluna, valor in alvos:
+        with b.motor.connect() as c:
+            id_ = c.execute(
+                text(f"select id from {tabela} where {coluna} = :v"),  # noqa: S608
+                {"v": valor},
+            ).scalar_one()
+        caso.executar(ComandoDesativarRecurso(b.admin_id, tipo, id_))
+    return [(t, c, v) for _, t, c, v in alvos]
+
+
+def test_repetir_a_carga_depois_de_desativar_recursos_da_demonstracao_nao_muda_nada():
+    with banco_pronto() as b:
+        codigo, _, erro = rodar(b, *CONFIRMADO)
+        assert codigo == 0, erro
+        alvos = _desativar_livres_da_demonstracao(b)
+        antes = retrato(b.motor)
+
+        codigo, saida, erro = rodar(b, *CONFIRMADO)
+
+        assert codigo == 0, erro
+        assert "já está carregada" in saida and "Nada foi alterado" in saida
+        assert retrato(b.motor) == antes  # nada recriado nem duplicado
+        for tabela, coluna, valor in alvos:  # cada um continua uma única linha, desativada
+            with b.motor.connect() as c:
+                linhas = c.execute(
+                    text(f"select ativo from {tabela} where {coluna} = :v"),  # noqa: S608
+                    {"v": valor},
+                ).all()
+            assert [tuple(x) for x in linhas] == [(False,)], (tabela, valor)
+
+
+def test_codigo_da_demonstracao_ja_desativado_antes_da_carga_recusa_sem_gravar():
+    """Um código reservado por recurso desativado não pode ser recriado: a carga ainda não
+    aconteceu, então recusa com o diagnóstico em vez de seguir e falhar no meio."""
+    from app.application.casos_de_uso import ComandoDesativarRecurso, DesativarRecurso
+    from app.domain.tipos import TipoRecurso
+
+    with banco_pronto() as b:
+        CarregarRecursosDeDemonstracao(b.fabrica, RelogioFixo(AGORA)).executar()
+        with b.motor.connect() as c:
+            vaga = c.execute(text("select id from vaga where codigo = 'V-03'")).scalar_one()
+        DesativarRecurso(b.fabrica, RelogioFixo(AGORA)).executar(
+            ComandoDesativarRecurso(b.admin_id, TipoRecurso.VAGA, vaga)
+        )
+        antes = retrato(b.motor)
+
+        codigo, _, erro = rodar(b, *CONFIRMADO)
+
+        assert codigo == 1
+        assert "Recursos adicionais: parcial" in erro
+        assert retrato(b.motor) == antes
+
+
 def test_carga_parcial_de_operacoes_e_recusada_sem_completar():
     with banco_pronto() as b:
         # uma operação em placa da demonstração (a DEM1A02 deveria ter 4): histórico incompleto

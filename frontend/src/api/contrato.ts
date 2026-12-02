@@ -11,6 +11,11 @@ export interface AcessoCriarEntrada {
   senha: string;
 }
 
+export interface AlteracaoDeCapacidadeResposta {
+  afetados: string[];
+  capacidade: CapacidadeResposta;
+}
+
 export interface AreaResposta {
   autorizada_carga_perigosa: boolean;
   id: string;
@@ -41,6 +46,15 @@ export interface CancelamentoEntrada {
   motivo: string;
 }
 
+export interface CapacidadeResposta {
+  docas: ContagemResposta;
+  empilhadeiras: ContagemResposta;
+  guindastes: ContagemResposta;
+  limites: LimitesDeCapacidade;
+  outros_equipamentos: ContagemResposta;
+  vagas: ContagemResposta;
+}
+
 export type CaracteristicaCarga = "comum" | "frágil" | "refrigerada" | "perigosa" | "prioritária";
 
 export interface CargaPorCaracteristicaResposta {
@@ -52,6 +66,8 @@ export interface CargaResposta {
   caracteristicas: CaracteristicaCarga[];
   descricao: string;
 }
+
+export type CategoriaEquipamento = "empilhadeira" | "guindaste";
 
 export interface ChegadaEntrada {
   caracteristicas: CaracteristicaCarga[];
@@ -97,6 +113,14 @@ export interface ChegadasPorHoraResposta {
   hora: number;
 }
 
+export interface ContagemResposta {
+  em_manutencao: number;
+  interditados: number;
+  livres: number;
+  ocupados: number;
+  total: number;
+}
+
 export interface DescricoesDeCargaResposta {
   descricoes: string[];
 }
@@ -118,6 +142,12 @@ export interface DocaStatus {
   tipo: TipoOperacao | null;
 }
 
+export interface DocasEntrada {
+  area_id: string;
+  quantidade: number;
+  tipo?: TipoOperacao | null;
+}
+
 export interface DocumentacaoEntrada {
   observacao?: string | null;
   regular: boolean;
@@ -134,10 +164,18 @@ export interface EquipamentoResposta {
 
 export interface EquipamentoStatus {
   aceita_carga_fragil: boolean;
+  categoria: CategoriaEquipamento | null;
   estado: EstadoRecurso;
   id: string;
   nome: string;
   operacao_id: string | null;
+}
+
+export interface EquipamentosEntrada {
+  aceita_carga_fragil?: boolean;
+  categoria: CategoriaEquipamento;
+  quantidade: number;
+  tipos_compativeis?: TipoOperacao[] | null;
 }
 
 export interface EsperaOperacaoResposta {
@@ -261,6 +299,11 @@ export interface ItemDaFila {
   operacao: OperacaoResumo;
   pontuacao: number;
   posicao: number;
+}
+
+export interface LimitesDeCapacidade {
+  maximo_ativos_por_tipo: number;
+  maximo_por_pedido: number;
 }
 
 export interface LoginEntrada {
@@ -546,4 +589,9 @@ export interface VagaStatus {
   estado: EstadoRecurso;
   id: string;
   operacao_id: string | null;
+}
+
+export interface VagasEntrada {
+  area_id: string;
+  quantidade: number;
 }

@@ -17,7 +17,7 @@ from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.domain.tipos import TipoOperacao
+from app.domain.tipos import CategoriaEquipamento, TipoOperacao
 from app.infrastructure.db.base import Base, enum_pg, pk_uuid
 
 if TYPE_CHECKING:
@@ -59,6 +59,8 @@ class VagaModelo(Base):
     codigo: Mapped[str]
     area_id: Mapped[UUID] = mapped_column(ForeignKey("area.id", ondelete="RESTRICT"), index=True)
     em_manutencao: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Desativado = fora de operação, mas ainda referenciado pelo histórico (RF10).
+    ativo: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
     area: Mapped[AreaModelo] = relationship()
     alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(
@@ -82,6 +84,8 @@ class DocaModelo(Base):
     # NULL = aceita carga e descarga (``Doca.tipo`` do domínio).
     tipo: Mapped[TipoOperacao | None] = mapped_column(enum_pg(TipoOperacao, "tipo_operacao"))
     em_manutencao: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Desativado = fora de operação, mas ainda referenciado pelo histórico (RF10).
+    ativo: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
     area: Mapped[AreaModelo] = relationship()
     alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(
@@ -104,7 +108,13 @@ class EquipamentoModelo(Base):
         server_default=text("ARRAY['CARGA','DESCARGA']::tipo_operacao[]"),
     )
     aceita_carga_fragil: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # NULL = equipamento sem categoria (cadastrado antes do RF10).
+    categoria: Mapped[CategoriaEquipamento | None] = mapped_column(
+        enum_pg(CategoriaEquipamento, "categoria_equipamento")
+    )
     em_manutencao: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Desativado = fora de operação, mas ainda referenciado pelo histórico (RF10).
+    ativo: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
     alocacao_aberta: Mapped[AlocacaoModelo | None] = relationship(
         "AlocacaoModelo",

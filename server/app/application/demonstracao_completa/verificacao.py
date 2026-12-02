@@ -32,7 +32,13 @@ from app.application.demonstracao_completa.ativas import CENARIOS, CENARIOS_COM_
 from app.application.demonstracao_completa.plano import PlanoDaDemonstracao
 from app.application.unidade_de_trabalho import FabricaDeUnidadeDeTrabalho
 from app.domain.recursos import Recursos
-from app.domain.tipos import EstadoCaminhao, EstadoRecurso, FuncaoFuncionario, TipoOperacao
+from app.domain.tipos import (
+    EstadoCaminhao,
+    EstadoRecurso,
+    FuncaoFuncionario,
+    TipoOperacao,
+    TipoRecurso,
+)
 
 
 class Veredito(str, Enum):
@@ -170,14 +176,24 @@ class InspetorDoBanco:
         vagas = {_chave(v.codigo): v for v in recursos.vagas}
         docas = {_chave(d.codigo): d for d in recursos.docas}
         equipamentos = {_chave(e.nome): e for e in recursos.equipamentos}
+        # Recurso da demonstração já DESATIVADO (RF10): foi carregado e depois retirado, então
+        # conta como presente (a carga não o recria e a repetição continua "já carregada"). Se o
+        # banco ainda não tinha a carga, o resultado é "parcial" e a carga é recusada sem gravar.
+        retirados = {
+            tipo: {_chave(x) for x in recursos.retirados.get(tipo, ())} for tipo in TipoRecurso
+        }
         todos = (*AREAS, *cat.AREAS_ADICIONAIS)
         presentes = ausentes = 0
         detalhes: list[str] = []
 
-        def conferir(existente, confere: bool, rotulo: str, extra: bool) -> None:  # noqa: ANN001
+        def conferir(  # noqa: ANN001
+            existente, confere: bool, rotulo: str, extra: bool, retirado: bool = False
+        ) -> None:
             nonlocal presentes, ausentes
             if existente is None:
-                if extra:
+                if retirado:
+                    presentes += 1
+                elif extra:
                     ausentes += 1
             elif not confere:
                 detalhes.append(f"{rotulo}: já existe com atributos diferentes.")
@@ -203,6 +219,7 @@ class InspetorDoBanco:
                 v is not None and _chave(v.area.nome) == _chave(area),
                 f"Vaga {codigo}",
                 _chave(codigo) not in base_vagas,
+                _chave(codigo) in retirados[TipoRecurso.VAGA],
             )
         base_docas = {_chave(c) for c, *_ in DOCAS}
         for codigo, area, tipo in (*DOCAS, *cat.DOCAS_ADICIONAIS):
@@ -212,6 +229,7 @@ class InspetorDoBanco:
                 d is not None and _chave(d.area.nome) == _chave(area) and d.tipo == tipo,
                 f"Doca {codigo}",
                 _chave(codigo) not in base_docas,
+                _chave(codigo) in retirados[TipoRecurso.DOCA],
             )
         base_equipamentos = {_chave(n) for n, _ in EQUIPAMENTOS}
         ambos = frozenset({TipoOperacao.CARGA, TipoOperacao.DESCARGA})
@@ -225,6 +243,7 @@ class InspetorDoBanco:
                 e is not None and e.tipos_compativeis == tipos and e.aceita_carga_fragil == fragil,
                 f"Equipamento {nome}",
                 _chave(nome) not in base_equipamentos,
+                _chave(nome) in retirados[TipoRecurso.EQUIPAMENTO],
             )
         veredito = _veredito(presentes, ausentes, len(detalhes))
         if veredito is Veredito.PARCIAL:

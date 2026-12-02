@@ -108,6 +108,7 @@ def equipamento_para_dominio(m: EquipamentoModelo, alocacao: AlocacaoModelo | No
         nome=m.nome,
         tipos_compativeis=frozenset(m.tipos_compativeis),
         aceita_carga_fragil=m.aceita_carga_fragil,
+        categoria=m.categoria,
         estado=estado,
         operacao_id=operacao_id,
     )
@@ -138,6 +139,7 @@ def equipamento_para_modelo(e: Equipamento) -> EquipamentoModelo:
         nome=e.nome,
         tipos_compativeis=sorted(e.tipos_compativeis, key=lambda t: t.name),
         aceita_carga_fragil=e.aceita_carga_fragil,
+        categoria=e.categoria,
         em_manutencao=e.estado is EstadoRecurso.EM_MANUTENCAO,
     )
 
@@ -151,4 +153,4 @@ def assinatura_doca(d: Doca) -> tuple[Hashable, ...]:
 
 
 def assinatura_equipamento(e: Equipamento) -> tuple[Hashable, ...]:
-    return (e.nome, e.tipos_compativeis, e.aceita_carga_fragil)
+    return (e.nome, e.tipos_compativeis, e.aceita_carga_fragil, e.categoria)

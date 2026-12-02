@@ -28,11 +28,13 @@ from app.domain.contexto import Contexto
 from app.domain.erros import ErroDeDominio, NaoEncontrado
 from app.domain.fila import FilaAtendimento, ItemFila, PoliticaFila
 from app.domain.operacao import Operacao, limpar_descricao_interrupcao
-from app.domain.recursos import Area, Recursos, Vaga
+from app.domain.recursos import Area, Doca, Equipamento, Recursos, Vaga
 from app.domain.registros import Ocorrencia
 from app.domain.tipos import (
+    CategoriaEquipamento,
     ImpactoOcorrencia,
     SeveridadeOcorrencia,
+    TipoOperacao,
     TipoRecurso,
 )
 
@@ -155,6 +157,47 @@ class ServicoDominioTerminal:
         motivo: str | None = None,
     ) -> Area:
         return self.recursos.alterar_interdicao(area_id, interditada, motivo)
+
+    # --- capacidade (RF10; a função é verificada no Proxy) --------------------------------
+    def adicionar_vagas(
+        self,
+        area_id: UUID,
+        quantidade: int,
+        responsavel: Funcionario,  # noqa: ARG002 - usado pelo Proxy; sem evento no domínio
+        ctx: Contexto,
+    ) -> list[Vaga]:
+        return self.recursos.adicionar_vagas(area_id, quantidade, ctx)
+
+    def adicionar_docas(
+        self,
+        area_id: UUID,
+        quantidade: int,
+        responsavel: Funcionario,  # noqa: ARG002 - usado pelo Proxy; sem evento no domínio
+        ctx: Contexto,
+        tipo: TipoOperacao | None = None,
+    ) -> list[Doca]:
+        return self.recursos.adicionar_docas(area_id, quantidade, ctx, tipo)
+
+    def adicionar_equipamentos(
+        self,
+        categoria: CategoriaEquipamento,
+        quantidade: int,
+        responsavel: Funcionario,  # noqa: ARG002 - usado pelo Proxy; sem evento no domínio
+        ctx: Contexto,
+        tipos_compativeis: frozenset[TipoOperacao] | None = None,
+        aceita_carga_fragil: bool = False,
+    ) -> list[Equipamento]:
+        return self.recursos.adicionar_equipamentos(
+            categoria, quantidade, ctx, tipos_compativeis, aceita_carga_fragil
+        )
+
+    def desativar_recurso(
+        self,
+        tipo: TipoRecurso,
+        recurso_id: UUID,
+        responsavel: Funcionario,  # noqa: ARG002 - usado pelo Proxy; sem evento no domínio
+    ) -> Vaga | Doca | Equipamento:
+        return self.recursos.desativar(tipo, recurso_id)
 
     # --- consulta ------------------------------------------------------------------------
     def ordenar_fila(self, operacoes: Iterable[Operacao], agora: datetime) -> list[ItemFila]:

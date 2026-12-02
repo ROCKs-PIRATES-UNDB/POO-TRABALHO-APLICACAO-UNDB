@@ -18,7 +18,12 @@ from app.api.v1.esquemas_operacao import (
     VagaResposta,
     ocorrencia_resposta,
 )
-from app.application.casos_de_uso import FinalizadasNoPeriodo, Painel, Relatorio
+from app.application.casos_de_uso import (
+    FinalizadasNoPeriodo,
+    Painel,
+    Relatorio,
+    ResultadoDaCapacidade,
+)
 from app.application.repositorios import (
     OcorrenciaComOperacao,
     OperacaoAnterior,
@@ -27,10 +32,18 @@ from app.application.repositorios import (
 )
 from app.domain.fila import ItemFila
 from app.domain.operacao import Operacao
-from app.domain.recursos import Area, Recursos
+from app.domain.recursos import (
+    MAXIMO_ATIVOS_POR_TIPO,
+    MAXIMO_POR_PEDIDO,
+    Area,
+    Capacidade,
+    ContagemDeRecursos,
+    Recursos,
+)
 from app.domain.tipos import (
     AcaoOperacao,
     CaracteristicaCarga,
+    CategoriaEquipamento,
     EstadoCaminhao,
     EstadoOcorrencia,
     EstadoRecurso,
@@ -71,6 +84,27 @@ class ManutencaoEntrada(_Entrada):
 class InterdicaoEntrada(_Entrada):
     interditada: bool
     motivo: str | None = Field(default=None, max_length=300)
+
+
+class _AcrescimoDeCapacidade(_Entrada):
+    quantidade: int = Field(ge=1, le=MAXIMO_POR_PEDIDO, description="Quantos recursos criar")
+
+
+class VagasEntrada(_AcrescimoDeCapacidade):
+    area_id: UUID
+
+
+class DocasEntrada(_AcrescimoDeCapacidade):
+    area_id: UUID
+    # Ausente = a doca aceita carga e descarga.
+    tipo: TipoOperacao | None = None
+
+
+class EquipamentosEntrada(_AcrescimoDeCapacidade):
+    categoria: CategoriaEquipamento
+    # Ausente ou vazio = carga e descarga.
+    tipos_compativeis: list[TipoOperacao] | None = None
+    aceita_carga_fragil: bool = False
 
 
 # --- saídas -----------------------------------------------------------------------------------
@@ -168,6 +202,8 @@ class DocaStatus(DocaResposta):
 
 class EquipamentoStatus(EquipamentoResposta):
     aceita_carga_fragil: bool
+    # Ausente (null) = equipamento cadastrado sem categoria.
+    categoria: CategoriaEquipamento | None
     estado: EstadoRecurso
     operacao_id: UUID | None
 
@@ -177,6 +213,43 @@ class RecursosResposta(BaseModel):
     vagas: list[VagaStatus]
     docas: list[DocaStatus]
     equipamentos: list[EquipamentoStatus]
+
+
+class ContagemResposta(BaseModel):
+    """Recursos ATIVOS de um grupo, cada um em uma só situação:
+    ``total = livres + ocupados + em_manutencao + interditados``.
+
+    ``livres`` são os que o terminal pode alocar agora. ``interditados`` são vagas e docas
+    desocupadas e fora de manutenção, mas em área interditada (não recebem alocação); equipamento
+    não tem área, então é sempre 0.
+    """
+
+    total: int
+    livres: int
+    ocupados: int
+    em_manutencao: int
+    interditados: int
+
+
+class LimitesDeCapacidade(BaseModel):
+    maximo_por_pedido: int
+    maximo_ativos_por_tipo: int
+
+
+class CapacidadeResposta(BaseModel):
+    vagas: ContagemResposta
+    docas: ContagemResposta
+    empilhadeiras: ContagemResposta
+    guindastes: ContagemResposta
+    outros_equipamentos: ContagemResposta
+    limites: LimitesDeCapacidade
+
+
+class AlteracaoDeCapacidadeResposta(BaseModel):
+    """O que a alteração criou ou desativou (códigos/nomes) e a capacidade depois dela."""
+
+    afetados: list[str]
+    capacidade: CapacidadeResposta
 
 
 class FatorResposta(BaseModel):
@@ -442,6 +515,7 @@ def recursos_resposta(r: Recursos) -> RecursosResposta:
                 id=e.id,
                 nome=e.nome,
                 aceita_carga_fragil=e.aceita_carga_fragil,
+                categoria=e.categoria,
                 estado=e.estado,
                 operacao_id=e.operacao_id,
             )
@@ -526,4 +600,33 @@ def ocorrencias_resposta(
         resolvidas=pagina.resolvidas,
         limite=limite,
         deslocamento=deslocamento,
+    )
+
+
+def _contagem(c: ContagemDeRecursos) -> ContagemResposta:
+    return ContagemResposta(
+        total=c.total,
+        livres=c.livres,
+        ocupados=c.ocupados,
+        em_manutencao=c.em_manutencao,
+        interditados=c.interditados,
+    )
+
+
+def capacidade_resposta(c: Capacidade) -> CapacidadeResposta:
+    return CapacidadeResposta(
+        vagas=_contagem(c.vagas),
+        docas=_contagem(c.docas),
+        empilhadeiras=_contagem(c.empilhadeiras),
+        guindastes=_contagem(c.guindastes),
+        outros_equipamentos=_contagem(c.outros_equipamentos),
+        limites=LimitesDeCapacidade(
+            maximo_por_pedido=MAXIMO_POR_PEDIDO, maximo_ativos_por_tipo=MAXIMO_ATIVOS_POR_TIPO
+        ),
+    )
+
+
+def alteracao_de_capacidade_resposta(r: ResultadoDaCapacidade) -> AlteracaoDeCapacidadeResposta:
+    return AlteracaoDeCapacidadeResposta(
+        afetados=list(r.afetados), capacidade=capacidade_resposta(r.capacidade)
     )

@@ -22,12 +22,16 @@ from app.application.acesso import (
 )
 from app.application.autenticacao import EmissorDeToken, ServicoDeSenha, UsuarioAutenticado
 from app.application.casos_de_uso import (
+    AdicionarDocas,
+    AdicionarEquipamentos,
+    AdicionarVagas,
     AlterarInterdicao,
     AlterarManutencao,
     AutorizarEntrada,
     CancelarOperacao,
     ConsultarMotoristaPorDocumento,
     ConsultarOperacao,
+    DesativarRecurso,
     FinalizarOperacao,
     IniciarOperacao,
     InterromperOperacao,
@@ -127,6 +131,22 @@ def get_alterar_manutencao(fabrica: Fabrica, relogio: RelogioDaApi) -> AlterarMa
 
 def get_alterar_interdicao(fabrica: Fabrica, relogio: RelogioDaApi) -> AlterarInterdicao:
     return AlterarInterdicao(fabrica, relogio)
+
+
+def get_adicionar_vagas(fabrica: Fabrica, relogio: RelogioDaApi) -> AdicionarVagas:
+    return AdicionarVagas(fabrica, relogio)
+
+
+def get_adicionar_docas(fabrica: Fabrica, relogio: RelogioDaApi) -> AdicionarDocas:
+    return AdicionarDocas(fabrica, relogio)
+
+
+def get_adicionar_equipamentos(fabrica: Fabrica, relogio: RelogioDaApi) -> AdicionarEquipamentos:
+    return AdicionarEquipamentos(fabrica, relogio)
+
+
+def get_desativar_recurso(fabrica: Fabrica, relogio: RelogioDaApi) -> DesativarRecurso:
+    return DesativarRecurso(fabrica, relogio)
 
 
 def get_consultar_operacao(fabrica: Fabrica) -> ConsultarOperacao:

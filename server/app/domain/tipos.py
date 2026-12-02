@@ -121,6 +121,17 @@ class TipoRecurso(str, Enum):
     EQUIPAMENTO = "equipment"
 
 
+class CategoriaEquipamento(str, Enum):
+    """O que o equipamento é, para contar a capacidade do terminal (RF10).
+
+    Os dois tipos do enunciado: empilhadeiras e guindastes. O equipamento sem categoria (cadastro
+    anterior ao RF10 que não se enquadra) continua válido; só não entra nessas duas contagens.
+    """
+
+    EMPILHADEIRA = "empilhadeira"
+    GUINDASTE = "guindaste"
+
+
 class AcaoOperacao(str, Enum):
     """Nomes das ações em ``acoes_permitidas`` (iguais aos da API atual)."""
 

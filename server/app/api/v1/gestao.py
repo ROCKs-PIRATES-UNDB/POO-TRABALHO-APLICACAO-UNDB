@@ -17,15 +17,23 @@ from app.api.v1.deps import (
     Fabrica,
     RelogioDaApi,
     Usuario,
+    get_adicionar_docas,
+    get_adicionar_equipamentos,
+    get_adicionar_vagas,
     get_alterar_interdicao,
     get_alterar_manutencao,
+    get_desativar_recurso,
     get_registrar_ocorrencia,
     get_resolver_ocorrencia,
     get_settings,
     usuario_autenticado,
 )
 from app.api.v1.esquemas_gestao import (
+    AlteracaoDeCapacidadeResposta,
     AreaResposta,
+    CapacidadeResposta,
+    DocasEntrada,
+    EquipamentosEntrada,
     FinalizadasNoPeriodoResposta,
     InterdicaoEntrada,
     ItemDaFila,
@@ -36,7 +44,10 @@ from app.api.v1.esquemas_gestao import (
     PainelResposta,
     RecursosResposta,
     RelatorioResposta,
+    VagasEntrada,
+    alteracao_de_capacidade_resposta,
     area_resposta,
+    capacidade_resposta,
     finalizadas_no_periodo_resposta,
     item_da_fila,
     ocorrencias_resposta,
@@ -47,15 +58,24 @@ from app.api.v1.esquemas_gestao import (
 )
 from app.api.v1.esquemas_operacao import OperacaoResposta, operacao_resposta
 from app.application.casos_de_uso import (
+    AdicionarDocas,
+    AdicionarEquipamentos,
+    AdicionarVagas,
     AlterarInterdicao,
     AlterarManutencao,
+    ComandoAdicionarDocas,
+    ComandoAdicionarEquipamentos,
+    ComandoAdicionarVagas,
+    ComandoDesativarRecurso,
     ComandoInterdicao,
     ComandoManutencao,
     ComandoRegistrarOcorrencia,
     ComandoResolverOcorrencia,
+    DesativarRecurso,
     ListarOcorrencias,
     ListarOperacoes,
     ListarRecursos,
+    ObterCapacidade,
     ObterFila,
     ObterFinalizadasNoPeriodo,
     ObterPainel,
@@ -193,6 +213,88 @@ def alterar_interdicao(
 ) -> AreaResposta:
     area = caso.executar(ComandoInterdicao(usuario.id, area_id, dados.interditada, dados.motivo))
     return area_resposta(area)
+
+
+# --- capacidade do terminal (RF10) -------------------------------------------------------------
+@router.get(
+    "/capacity",
+    response_model=CapacidadeResposta,
+    summary="Capacidade atual: vagas, docas e equipamentos ativos, por categoria e situação",
+)
+def obter_capacidade(fabrica: Fabrica) -> CapacidadeResposta:
+    return capacidade_resposta(ObterCapacidade(fabrica).executar())
+
+
+@router.post(
+    "/capacity/slots",
+    response_model=AlteracaoDeCapacidadeResposta,
+    status_code=201,
+    summary="Acrescentar vagas a uma área (administração); os códigos são gerados",
+)
+def acrescentar_vagas(
+    dados: VagasEntrada,
+    usuario: Usuario,
+    caso: Annotated[AdicionarVagas, Depends(get_adicionar_vagas)],
+) -> AlteracaoDeCapacidadeResposta:
+    resultado = caso.executar(ComandoAdicionarVagas(usuario.id, dados.area_id, dados.quantidade))
+    return alteracao_de_capacidade_resposta(resultado)
+
+
+@router.post(
+    "/capacity/docks",
+    response_model=AlteracaoDeCapacidadeResposta,
+    status_code=201,
+    summary="Acrescentar docas a uma área (administração); os códigos são gerados",
+)
+def acrescentar_docas(
+    dados: DocasEntrada,
+    usuario: Usuario,
+    caso: Annotated[AdicionarDocas, Depends(get_adicionar_docas)],
+) -> AlteracaoDeCapacidadeResposta:
+    resultado = caso.executar(
+        ComandoAdicionarDocas(usuario.id, dados.area_id, dados.quantidade, dados.tipo)
+    )
+    return alteracao_de_capacidade_resposta(resultado)
+
+
+@router.post(
+    "/capacity/equipment",
+    response_model=AlteracaoDeCapacidadeResposta,
+    status_code=201,
+    summary="Acrescentar empilhadeiras ou guindastes (administração); os nomes são gerados",
+)
+def acrescentar_equipamentos(
+    dados: EquipamentosEntrada,
+    usuario: Usuario,
+    caso: Annotated[AdicionarEquipamentos, Depends(get_adicionar_equipamentos)],
+) -> AlteracaoDeCapacidadeResposta:
+    resultado = caso.executar(
+        ComandoAdicionarEquipamentos(
+            responsavel_id=usuario.id,
+            categoria=dados.categoria,
+            quantidade=dados.quantidade,
+            tipos_compativeis=(
+                frozenset(dados.tipos_compativeis) if dados.tipos_compativeis else None
+            ),
+            aceita_carga_fragil=dados.aceita_carga_fragil,
+        )
+    )
+    return alteracao_de_capacidade_resposta(resultado)
+
+
+@router.post(
+    "/capacity/{tipo}/{recurso_id}/deactivate",
+    response_model=AlteracaoDeCapacidadeResposta,
+    summary="Desativar uma vaga, doca ou equipamento livre (administração); nada é apagado",
+)
+def desativar_recurso(
+    tipo: TipoRecurso,
+    recurso_id: UUID,
+    usuario: Usuario,
+    caso: Annotated[DesativarRecurso, Depends(get_desativar_recurso)],
+) -> AlteracaoDeCapacidadeResposta:
+    resultado = caso.executar(ComandoDesativarRecurso(usuario.id, tipo, recurso_id))
+    return alteracao_de_capacidade_resposta(resultado)
 
 
 # --- consultas (B8) ---------------------------------------------------------------------------

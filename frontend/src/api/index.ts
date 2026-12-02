@@ -8,3 +8,4 @@ export * as motoristasApi from "./servicos/motoristas";
 export * as recursosApi from "./servicos/recursos";
 export * as gestaoApi from "./servicos/gestao";
 export * as funcionariosApi from "./servicos/funcionarios";
+export * as capacidadeApi from "./servicos/capacidade";

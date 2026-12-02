@@ -11,7 +11,10 @@ Vaga, doca e equipamento não têm coluna de estado. Quem ocupa é uma linha de 
 - livre → ocupado: **abre** uma alocação (``alocada_em = instante``);
 - entrada ou saída de manutenção: atualiza a coluna do recurso;
 - interdição de área: atualiza a área;
-- recurso ou área novos nas listas: são inseridos. Nada é apagado.
+- recurso ou área novos nas listas: são inseridos;
+- recurso desativado pelo domínio (RF10): ``ativo = false``. Nada é apagado: o recurso deixa de
+  ser lido (as listas do ``Recursos`` só têm os ativos), mas as alocações e ocorrências que o citam
+  continuam válidas e o código dele continua reservado (``Recursos.retirados``).
 
 O ``instante`` vem de quem chama (o ``Contexto`` da ação): o banco não decide quando algo aconteceu.
 
@@ -41,13 +44,24 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import CursorResult, and_, collate, extract, func, literal, or_, select, update
+from sqlalchemy import (
+    CursorResult,
+    and_,
+    collate,
+    extract,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from app.application.erros import ConflitoDeConcorrencia, ErroDeUso
 from app.application.repositorios import UsoDeEquipamento
 from app.domain.contexto import instante_utc
-from app.domain.recursos import Doca, Equipamento, Recursos, Vaga
+from app.domain.recursos import Doca, Equipamento, Recursos, Vaga, normalizar_identificador
 from app.domain.tipos import EstadoRecurso, TipoRecurso
 from app.infrastructure.db.mapeadores import recursos as mapa
 from app.infrastructure.db.modelos import (
@@ -153,6 +167,12 @@ class RepositorioDeRecursosSql:
 
     @staticmethod
     def _travar(sessao: Session) -> None:
+        # Primeiro uma trava de transação para o conjunto dos recursos: as travas de linha abaixo
+        # não protegem um terminal sem NENHUMA linha de área, vaga, doca ou equipamento (não há o
+        # que travar), e ``equipamento.nome`` não tem índice único. Sem esta trava, dois pedidos
+        # simultâneos de equipamento nesse terminal vazio criariam o mesmo nome. Com recursos já
+        # cadastrados nada muda: as travas de linha já serializam estas transações.
+        sessao.execute(text("SELECT pg_advisory_xact_lock(hashtext('terminal.recursos'))"))
         # Ordem fixa (tipo e depois id): duas transações nunca travam em ordens opostas.
         for modelo in (AreaModelo, VagaModelo, DocaModelo, EquipamentoModelo):
             sessao.execute(select(modelo.id).order_by(modelo.id).with_for_update()).all()
@@ -174,24 +194,34 @@ class RepositorioDeRecursosSql:
         vagas = [
             mapa.vaga_para_dominio(m, por_id[m.area_id], abertas.get((TipoRecurso.VAGA, m.id)))
             for m in sessao.scalars(
-                select(VagaModelo).order_by(collate(VagaModelo.codigo, "C"), VagaModelo.id)
+                select(VagaModelo)
+                .where(VagaModelo.ativo)
+                .order_by(collate(VagaModelo.codigo, "C"), VagaModelo.id)
             )
         ]
         docas = [
             mapa.doca_para_dominio(m, por_id[m.area_id], abertas.get((TipoRecurso.DOCA, m.id)))
             for m in sessao.scalars(
-                select(DocaModelo).order_by(collate(DocaModelo.codigo, "C"), DocaModelo.id)
+                select(DocaModelo)
+                .where(DocaModelo.ativo)
+                .order_by(collate(DocaModelo.codigo, "C"), DocaModelo.id)
             )
         ]
         equipamentos = [
             mapa.equipamento_para_dominio(m, abertas.get((TipoRecurso.EQUIPAMENTO, m.id)))
             for m in sessao.scalars(
-                select(EquipamentoModelo).order_by(
-                    collate(EquipamentoModelo.nome, "C"), EquipamentoModelo.id
-                )
+                select(EquipamentoModelo)
+                .where(EquipamentoModelo.ativo)
+                .order_by(collate(EquipamentoModelo.nome, "C"), EquipamentoModelo.id)
             )
         ]
-        recursos = Recursos(areas=areas, vagas=vagas, docas=docas, equipamentos=equipamentos)
+        recursos = Recursos(
+            areas=areas,
+            vagas=vagas,
+            docas=docas,
+            equipamentos=equipamentos,
+            retirados=self._retirados(sessao),
+        )
 
         self._areas = {a.id: mapa.assinatura_area(a) for a in areas}
         self._gravado = {}
@@ -207,6 +237,20 @@ class RepositorioDeRecursosSql:
             )
         return recursos
 
+    @staticmethod
+    def _retirados(sessao: Session) -> dict[TipoRecurso, frozenset[str]]:
+        """Códigos e nomes dos recursos desativados: continuam reservados (o histórico os cita)."""
+        retirados: dict[TipoRecurso, frozenset[str]] = {}
+        for tipo, coluna, modelo in (
+            (TipoRecurso.VAGA, VagaModelo.codigo, VagaModelo),
+            (TipoRecurso.DOCA, DocaModelo.codigo, DocaModelo),
+            (TipoRecurso.EQUIPAMENTO, EquipamentoModelo.nome, EquipamentoModelo),
+        ):
+            nomes = sessao.scalars(select(coluna).where(modelo.ativo.is_(False)))
+            if achados := frozenset(normalizar_identificador(n) for n in nomes):
+                retirados[tipo] = achados
+        return retirados
+
     # --- gravação --------------------------------------------------------------------------
     def salvar(self, recursos: Recursos, instante: datetime) -> None:
         if recursos is not self._recursos:
@@ -219,6 +263,7 @@ class RepositorioDeRecursosSql:
             self._encerrar_alocacoes(sessao, atuais, instante)
             self._atualizar_manutencao(sessao, atuais)
             self._abrir_alocacoes(sessao, atuais, instante)
+            self._gravar_desativacoes(sessao, recursos)
             sessao.flush()
 
     def _salvar_areas(self, sessao: Session, recursos: Recursos) -> None:
@@ -258,7 +303,8 @@ class RepositorioDeRecursosSql:
     ) -> dict[_Chave, _Alocavel]:
         todos: list[_Alocavel] = [*recursos.vagas, *recursos.docas, *recursos.equipamentos]
         atuais: dict[_Chave, _Alocavel] = {(_tipo(r), r.id): r for r in todos}
-        if set(self._gravado) - set(atuais):
+        desativados = {(_tipo(r), r.id) for r in recursos.desativados}
+        if set(self._gravado) - set(atuais) - desativados:
             raise ErroDeUso("Recurso removido da lista: os recursos nunca são apagados.")
         for chave, recurso in atuais.items():
             gravado = self._gravado.get(chave)
@@ -348,6 +394,24 @@ class RepositorioDeRecursosSql:
             gravado.alocacao_id = alocacao.id
         sessao.flush()
 
+    def _gravar_desativacoes(self, sessao: Session, recursos: Recursos) -> None:
+        """``ativo = false`` para o que o domínio desativou; só se ainda livre e em serviço."""
+        for recurso in recursos.desativados:
+            chave = (_tipo(recurso), recurso.id)
+            if chave not in self._gravado:
+                continue  # criado e desativado na mesma unidade: nunca chegou a ser gravado
+            modelo = _MODELO[chave[0]]
+            resultado = sessao.execute(
+                update(modelo)
+                .where(modelo.id == recurso.id, modelo.ativo.is_(True))
+                .values(ativo=False)
+                .execution_options(synchronize_session=False)
+            )
+            if _linhas(resultado) != 1:
+                raise ConflitoDeConcorrencia("O recurso já havia sido desativado.")
+            del self._gravado[chave]
+        sessao.flush()
+
     def uso_de_equipamentos(
         self, de: datetime, ate: datetime, agora: datetime
     ) -> list[UsoDeEquipamento]:
@@ -390,6 +454,8 @@ class RepositorioDeRecursosSql:
                 AlocacaoModelo,
                 and_(AlocacaoModelo.equipamento_id == EquipamentoModelo.id, no_periodo),
             )
+            # Equipamento desativado só aparece se foi usado no período: o histórico não some.
+            .where(or_(EquipamentoModelo.ativo, AlocacaoModelo.id.is_not(None)))
             .group_by(EquipamentoModelo.id, EquipamentoModelo.nome)
             .order_by(
                 segundos.desc(),

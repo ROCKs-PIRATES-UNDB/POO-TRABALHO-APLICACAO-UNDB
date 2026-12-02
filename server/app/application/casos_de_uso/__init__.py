@@ -15,6 +15,17 @@ from app.application.casos_de_uso.autorizar_entrada import (
     ListarOpcoesDeEntrada,
     OpcaoDeVaga,
 )
+from app.application.casos_de_uso.capacidade import (
+    AdicionarDocas,
+    AdicionarEquipamentos,
+    AdicionarVagas,
+    ComandoAdicionarDocas,
+    ComandoAdicionarEquipamentos,
+    ComandoAdicionarVagas,
+    ComandoDesativarRecurso,
+    DesativarRecurso,
+    ResultadoDaCapacidade,
+)
 from app.application.casos_de_uso.consultar_operacao import (
     ConsultarOperacao,
     ListarDetalhesDasOperacoesAtivas,
@@ -28,6 +39,7 @@ from app.application.casos_de_uso.consultas import (
     ListarOperacoesAnteriores,
     ListarRecursos,
     ListarTransportadorasDoMotorista,
+    ObterCapacidade,
     ObterFila,
     ObterFinalizadasNoPeriodo,
     ObterPainel,
@@ -78,6 +90,16 @@ from app.application.casos_de_uso.validar_documentacao import (
 from app.application.casos_de_uso.visao import VisaoDaOperacao
 
 __all__ = [
+    "AdicionarDocas",
+    "AdicionarEquipamentos",
+    "AdicionarVagas",
+    "ComandoAdicionarDocas",
+    "ComandoAdicionarEquipamentos",
+    "ComandoAdicionarVagas",
+    "ComandoDesativarRecurso",
+    "DesativarRecurso",
+    "ObterCapacidade",
+    "ResultadoDaCapacidade",
     "AlterarInterdicao",
     "ConsultarMotoristaPorDocumento",
     "ListarTransportadorasDoMotorista",

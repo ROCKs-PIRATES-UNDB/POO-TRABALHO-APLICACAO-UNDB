@@ -41,6 +41,27 @@
         "title": "AcessoCriarEntrada",
         "type": "object"
       },
+      "AlteracaoDeCapacidadeResposta": {
+        "description": "O que a alteração criou ou desativou (códigos/nomes) e a capacidade depois dela.",
+        "properties": {
+          "afetados": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Afetados",
+            "type": "array"
+          },
+          "capacidade": {
+            "$ref": "#/components/schemas/CapacidadeResposta"
+          }
+        },
+        "required": [
+          "afetados",
+          "capacidade"
+        ],
+        "title": "AlteracaoDeCapacidadeResposta",
+        "type": "object"
+      },
       "AreaResposta": {
         "properties": {
           "autorizada_carga_perigosa": {
@@ -179,6 +200,38 @@
         "title": "CancelamentoEntrada",
         "type": "object"
       },
+      "CapacidadeResposta": {
+        "properties": {
+          "docas": {
+            "$ref": "#/components/schemas/ContagemResposta"
+          },
+          "empilhadeiras": {
+            "$ref": "#/components/schemas/ContagemResposta"
+          },
+          "guindastes": {
+            "$ref": "#/components/schemas/ContagemResposta"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesDeCapacidade"
+          },
+          "outros_equipamentos": {
+            "$ref": "#/components/schemas/ContagemResposta"
+          },
+          "vagas": {
+            "$ref": "#/components/schemas/ContagemResposta"
+          }
+        },
+        "required": [
+          "vagas",
+          "docas",
+          "empilhadeiras",
+          "guindastes",
+          "outros_equipamentos",
+          "limites"
+        ],
+        "title": "CapacidadeResposta",
+        "type": "object"
+      },
       "CaracteristicaCarga": {
         "enum": [
           "comum",
@@ -228,6 +281,15 @@
         ],
         "title": "CargaResposta",
         "type": "object"
+      },
+      "CategoriaEquipamento": {
+        "description": "O que o equipamento é, para contar a capacidade do terminal (RF10).\n\nOs dois tipos do enunciado: empilhadeiras e guindastes. O equipamento sem categoria (cadastro\nanterior ao RF10 que não se enquadra) continua válido; só não entra nessas duas contagens.",
+        "enum": [
+          "empilhadeira",
+          "guindaste"
+        ],
+        "title": "CategoriaEquipamento",
+        "type": "string"
       },
       "ChegadaEntrada": {
         "additionalProperties": false,
@@ -495,6 +557,40 @@
         "title": "ChegadasPorHoraResposta",
         "type": "object"
       },
+      "ContagemResposta": {
+        "description": "Recursos ATIVOS de um grupo, cada um em uma só situação:\n``total = livres + ocupados + em_manutencao + interditados``.\n\n``livres`` são os que o terminal pode alocar agora. ``interditados`` são vagas e docas\ndesocupadas e fora de manutenção, mas em área interditada (não recebem alocação); equipamento\nnão tem área, então é sempre 0.",
+        "properties": {
+          "em_manutencao": {
+            "title": "Em Manutencao",
+            "type": "integer"
+          },
+          "interditados": {
+            "title": "Interditados",
+            "type": "integer"
+          },
+          "livres": {
+            "title": "Livres",
+            "type": "integer"
+          },
+          "ocupados": {
+            "title": "Ocupados",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "livres",
+          "ocupados",
+          "em_manutencao",
+          "interditados"
+        ],
+        "title": "ContagemResposta",
+        "type": "object"
+      },
       "DescricoesDeCargaResposta": {
         "description": "Resultado de ``GET /operations/cargo-descriptions``: até 50 descrições já usadas, da mais\nfrequente para a menos (grafia original mais recente). Lista vazia (HTTP 200) sem histórico.",
         "properties": {
@@ -600,6 +696,39 @@
         "title": "DocaStatus",
         "type": "object"
       },
+      "DocasEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "area_id": {
+            "format": "uuid",
+            "title": "Area Id",
+            "type": "string"
+          },
+          "quantidade": {
+            "description": "Quantos recursos criar",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Quantidade",
+            "type": "integer"
+          },
+          "tipo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TipoOperacao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "quantidade",
+          "area_id"
+        ],
+        "title": "DocasEntrada",
+        "type": "object"
+      },
       "DocumentacaoEntrada": {
         "additionalProperties": false,
         "properties": {
@@ -666,6 +795,16 @@
             "title": "Aceita Carga Fragil",
             "type": "boolean"
           },
+          "categoria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoriaEquipamento"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "estado": {
             "$ref": "#/components/schemas/EstadoRecurso"
           },
@@ -695,10 +834,51 @@
           "id",
           "nome",
           "aceita_carga_fragil",
+          "categoria",
           "estado",
           "operacao_id"
         ],
         "title": "EquipamentoStatus",
+        "type": "object"
+      },
+      "EquipamentosEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "aceita_carga_fragil": {
+            "default": false,
+            "title": "Aceita Carga Fragil",
+            "type": "boolean"
+          },
+          "categoria": {
+            "$ref": "#/components/schemas/CategoriaEquipamento"
+          },
+          "quantidade": {
+            "description": "Quantos recursos criar",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Quantidade",
+            "type": "integer"
+          },
+          "tipos_compativeis": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TipoOperacao"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipos Compativeis"
+          }
+        },
+        "required": [
+          "quantidade",
+          "categoria"
+        ],
+        "title": "EquipamentosEntrada",
         "type": "object"
       },
       "EsperaOperacaoResposta": {
@@ -1407,6 +1587,24 @@
           "fatores"
         ],
         "title": "ItemDaFila",
+        "type": "object"
+      },
+      "LimitesDeCapacidade": {
+        "properties": {
+          "maximo_ativos_por_tipo": {
+            "title": "Maximo Ativos Por Tipo",
+            "type": "integer"
+          },
+          "maximo_por_pedido": {
+            "title": "Maximo Por Pedido",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "maximo_por_pedido",
+          "maximo_ativos_por_tipo"
+        ],
+        "title": "LimitesDeCapacidade",
         "type": "object"
       },
       "LoginEntrada": {
@@ -2939,6 +3137,29 @@
         "title": "VagaStatus",
         "type": "object"
       },
+      "VagasEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "area_id": {
+            "format": "uuid",
+            "title": "Area Id",
+            "type": "string"
+          },
+          "quantidade": {
+            "description": "Quantos recursos criar",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Quantidade",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quantidade",
+          "area_id"
+        ],
+        "title": "VagasEntrada",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3162,6 +3383,226 @@
         "summary": "Quem está autenticado",
         "tags": [
           "Autenticação"
+        ]
+      }
+    },
+    "/api/v1/capacity": {
+      "get": {
+        "operationId": "obter_capacidade_api_v1_capacity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacidadeResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Capacidade atual: vagas, docas e equipamentos ativos, por categoria e situação",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/capacity/docks": {
+      "post": {
+        "operationId": "acrescentar_docas_api_v1_capacity_docks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocasEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlteracaoDeCapacidadeResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Acrescentar docas a uma área (administração); os códigos são gerados",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/capacity/equipment": {
+      "post": {
+        "operationId": "acrescentar_equipamentos_api_v1_capacity_equipment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EquipamentosEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlteracaoDeCapacidadeResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Acrescentar empilhadeiras ou guindastes (administração); os nomes são gerados",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/capacity/slots": {
+      "post": {
+        "operationId": "acrescentar_vagas_api_v1_capacity_slots_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VagasEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlteracaoDeCapacidadeResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Acrescentar vagas a uma área (administração); os códigos são gerados",
+        "tags": [
+          "Gestão"
+        ]
+      }
+    },
+    "/api/v1/capacity/{tipo}/{recurso_id}/deactivate": {
+      "post": {
+        "operationId": "desativar_recurso_api_v1_capacity__tipo___recurso_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tipo",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TipoRecurso"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recurso_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Recurso Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlteracaoDeCapacidadeResposta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Desativar uma vaga, doca ou equipamento livre (administração); nada é apagado",
+        "tags": [
+          "Gestão"
         ]
       }
     },

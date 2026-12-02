@@ -30,6 +30,7 @@ com responsável: exigem apenas um funcionário autenticado e ativo, e ficam na 
     resolver_ocorrencia                                             x          x
     alterar_manutencao                                              x          x
     alterar_interdicao                                              x          x
+    adicionar_vagas / _docas / _equipamentos / desativar_recurso (RF10)         x
     gerenciar_funcionarios                                                     x
     ============================  ========  ========  ========  ==========  ======
 
@@ -45,7 +46,9 @@ Por que assim (hipóteses de projeto, não requisitos do cliente; mudar é edita
 - cancelar não é do operador: no meio da execução exige interromper antes (D2) e a decisão de
   desistir é da portaria ou da supervisão;
 - qualquer função pode REGISTRAR uma ocorrência (quem vê o problema avisa); só a supervisão
-  RESOLVE, muda manutenção e interdita área (já era assim no back-end original e no Front).
+  RESOLVE, muda manutenção e interdita área (já era assim no back-end original e no Front);
+- configurar a capacidade (acrescentar ou desativar vagas, docas e equipamentos, RF10) muda o
+  tamanho do terminal, não o seu dia a dia: é só da ADMINISTRAÇÃO, como a gestão de funcionários.
 
 A habilitação por tipo (RF03) continua no alocador, por ser regra de alocação.
 """
@@ -63,10 +66,11 @@ from app.domain.contexto import Contexto
 from app.domain.erros import ErroDePermissao
 from app.domain.fila import ItemFila
 from app.domain.operacao import Operacao
-from app.domain.recursos import Area, Vaga
+from app.domain.recursos import Area, Doca, Equipamento, Vaga
 from app.domain.registros import Inspecao, Ocorrencia
 from app.domain.servico import RecursoAfetado, ServicoDominioTerminal
 from app.domain.tipos import (
+    CategoriaEquipamento,
     FuncaoFuncionario,
     ImpactoOcorrencia,
     SeveridadeOcorrencia,
@@ -92,6 +96,12 @@ REGISTRAR_OCORRENCIA = "registrar_ocorrencia"
 RESOLVER_OCORRENCIA = "resolver_ocorrencia"
 ALTERAR_MANUTENCAO = "alterar_manutencao"
 ALTERAR_INTERDICAO = "alterar_interdicao"
+# RF10: as quatro ações de capacidade têm a mesma regra (administração), mas cada uma tem o nome do
+# método do serviço, como as demais.
+ADICIONAR_VAGAS = "adicionar_vagas"
+ADICIONAR_DOCAS = "adicionar_docas"
+ADICIONAR_EQUIPAMENTOS = "adicionar_equipamentos"
+DESATIVAR_RECURSO = "desativar_recurso"
 GERENCIAR_FUNCIONARIOS = "gerenciar_funcionarios"
 
 MENSAGEM_SO_SUPERVISAO = "Ação reservada à supervisão ou administração."
@@ -148,6 +158,10 @@ POLITICA_VIGENTE = PoliticaDeFuncoes(
         RESOLVER_OCORRENCIA: SUPERVISAO,
         ALTERAR_MANUTENCAO: SUPERVISAO,
         ALTERAR_INTERDICAO: SUPERVISAO,
+        ADICIONAR_VAGAS: {F.ADMINISTRADOR},
+        ADICIONAR_DOCAS: {F.ADMINISTRADOR},
+        ADICIONAR_EQUIPAMENTOS: {F.ADMINISTRADOR},
+        DESATIVAR_RECURSO: {F.ADMINISTRADOR},
         GERENCIAR_FUNCIONARIOS: {F.ADMINISTRADOR},
     }
 )
@@ -194,6 +208,43 @@ class ServicoComControleDeFuncao:
     ) -> Area:
         self._politica.verificar(ALTERAR_INTERDICAO, responsavel)
         return self._servico.alterar_interdicao(area_id, interditada, responsavel, motivo)
+
+    def adicionar_vagas(
+        self, area_id: UUID, quantidade: int, responsavel: Funcionario, ctx: Contexto
+    ) -> list[Vaga]:
+        self._politica.verificar(ADICIONAR_VAGAS, responsavel)
+        return self._servico.adicionar_vagas(area_id, quantidade, responsavel, ctx)
+
+    def adicionar_docas(
+        self,
+        area_id: UUID,
+        quantidade: int,
+        responsavel: Funcionario,
+        ctx: Contexto,
+        tipo: TipoOperacao | None = None,
+    ) -> list[Doca]:
+        self._politica.verificar(ADICIONAR_DOCAS, responsavel)
+        return self._servico.adicionar_docas(area_id, quantidade, responsavel, ctx, tipo)
+
+    def adicionar_equipamentos(
+        self,
+        categoria: CategoriaEquipamento,
+        quantidade: int,
+        responsavel: Funcionario,
+        ctx: Contexto,
+        tipos_compativeis: frozenset[TipoOperacao] | None = None,
+        aceita_carga_fragil: bool = False,
+    ) -> list[Equipamento]:
+        self._politica.verificar(ADICIONAR_EQUIPAMENTOS, responsavel)
+        return self._servico.adicionar_equipamentos(
+            categoria, quantidade, responsavel, ctx, tipos_compativeis, aceita_carga_fragil
+        )
+
+    def desativar_recurso(
+        self, tipo: TipoRecurso, recurso_id: UUID, responsavel: Funcionario
+    ) -> Vaga | Doca | Equipamento:
+        self._politica.verificar(DESATIVAR_RECURSO, responsavel)
+        return self._servico.desativar_recurso(tipo, recurso_id, responsavel)
 
     # --- demais ações do ciclo de vida -------------------------------------------------------
     def autorizar_entrada(

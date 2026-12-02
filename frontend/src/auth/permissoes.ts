@@ -21,6 +21,10 @@ export const PERMISSOES = [
   "alterar_manutencao",
   "alterar_interdicao",
   "gerenciar_funcionarios",
+  "adicionar_vagas",
+  "adicionar_docas",
+  "adicionar_equipamentos",
+  "desativar_recurso",
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];

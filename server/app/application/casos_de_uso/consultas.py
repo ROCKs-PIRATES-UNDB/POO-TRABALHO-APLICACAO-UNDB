@@ -30,7 +30,7 @@ from app.domain.erros import ErroDeValidacao
 from app.domain.fila import FilaAtendimento, ItemFila
 from app.domain.operacao import Operacao
 from app.domain.permissoes import POLITICA_VIGENTE, REGISTRAR_CHEGADA, PoliticaDeFuncoes
-from app.domain.recursos import Recursos
+from app.domain.recursos import Capacidade, Recursos
 from app.domain.tipos import (
     CaracteristicaCarga,
     EstadoCaminhao,
@@ -206,6 +206,17 @@ class ListarRecursos:
     def executar(self) -> Recursos:
         with self._fabrica() as uow:
             return uow.recursos.carregar()
+
+
+class ObterCapacidade:
+    """A capacidade atual do terminal (RF10): recursos ATIVOS por grupo e situação."""
+
+    def __init__(self, fabrica: FabricaDeUnidadeDeTrabalho) -> None:
+        self._fabrica = fabrica
+
+    def executar(self) -> Capacidade:
+        with self._fabrica() as uow:
+            return uow.recursos.carregar().capacidade()
 
 
 class ObterFila:

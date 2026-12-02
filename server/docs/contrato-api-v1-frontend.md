@@ -34,6 +34,7 @@ implementar quando for integrar.
 | interromper, finalizar_operacao | OPERADOR, SUPERVISOR, ADMINISTRADOR |
 | registrar_ocorrencia | todas |
 | resolver_ocorrencia, alterar_manutencao, alterar_interdicao | SUPERVISOR, ADMINISTRADOR |
+| adicionar_vagas, adicionar_docas, adicionar_equipamentos, desativar_recurso (RF10, capacidade) | ADMINISTRADOR |
 | gerenciar_funcionarios | ADMINISTRADOR |
 
 Iniciar (ou retomar) uma operação é **só do OPERADOR** (RF03: "nem todo funcionário pode executar
@@ -84,6 +85,11 @@ em `permissoes`; ela só é conferida pelo servidor.
 | `GET /resources` | todas | áreas, vagas, docas, equipamentos com estado e `operacao_id` |
 | `PUT /resources/{vaga|doca|equipment}/{id}/maintenance` | supervisão+ | `{em_manutencao}` |
 | `PUT /areas/{id}/interdiction` | supervisão+ | `{interditada, motivo?}` |
+| `GET /capacity` | todas | **RF10** · capacidade ATIVA do terminal por grupo e situação, mais os limites; ver seção 5.2 |
+| `POST /capacity/slots` | ADMINISTRADOR | **RF10** · acrescenta vagas a uma área. Corpo `{area_id, quantidade}`; **201** `{afetados, capacidade}`; os códigos (`V-04`...) são gerados pelo servidor |
+| `POST /capacity/docks` | ADMINISTRADOR | **RF10** · acrescenta docas a uma área. Corpo `{area_id, quantidade, tipo?}` (`tipo` = `carga` ou `descarga`; ausente = aceita as duas); **201** `{afetados, capacidade}`; códigos `D-NN` gerados |
+| `POST /capacity/equipment` | ADMINISTRADOR | **RF10** · acrescenta empilhadeiras ou guindastes. Corpo `{categoria, quantidade, tipos_compativeis?, aceita_carga_fragil?}` (`categoria` = `empilhadeira` ou `guindaste`; `tipos_compativeis` ausente ou vazio = carga e descarga; `aceita_carga_fragil` padrão `false`); **201** `{afetados, capacidade}`; nomes gerados (`Guindaste 1`...) |
+| `POST /capacity/{tipo}/{recurso_id}/deactivate` | ADMINISTRADOR | **RF10** · desativa (não apaga) uma vaga, doca ou equipamento; `tipo` = `vaga`, `doca` ou `equipment`; sem corpo; **200** `{afetados, capacidade}`; ver seção 5.2 |
 | `GET /queue` | todas | fila ordenada com `fatores` (explicação da pontuação) |
 | `GET /dashboard` | todas | contagens por estado, recursos, ocorrências abertas |
 | `GET /reports/summary?de=&ate=` | todas | período `[de, ate)` com fuso, no máximo 366 dias. Além das médias, devolve `maiores_esperas` (até 10 operações liberadas no período, por espera da chegada ao PRIMEIRO início; empate: chegada mais antiga; não inclui esperas pós-interrupção) e `uso_de_equipamentos` (todos os equipamentos, por minutos de alocação sobrepostos a `[de, ate)`, independente da liberação; alocação aberta conta até agora, limitada a `ate`; `operacoes_atendidas` = operações distintas) |
@@ -123,6 +129,48 @@ e `transportadora` (campos que existem; nada é preenchido por inferência).
 **Resolução:** não há rota nova. Usa-se a existente `POST /operations/{id}/occurrences/{oid}/resolve`
 (supervisão e administrador; 403 para as demais funções; 409 se já estiver resolvida). Ela não depende
 do estado da operação, então funciona em `FINALIZADO`. Detalhes em `etapa-6-2-ocorrencias-globais.md`.
+
+### 5.2 Capacidade do terminal (RF10)
+
+Resposta de `GET /capacity` (qualquer funcionário autenticado):
+`{vagas, docas, empilhadeiras, guindastes, outros_equipamentos, limites}`.
+
+- Cada grupo é `{total, livres, ocupados, em_manutencao, interditados}` e conta **só recursos ativos**
+  (os desativados não aparecem). Cada recurso cai em **uma** situação, nesta ordem: ocupado, em
+  manutenção, interditado; por isso `total = livres + ocupados + em_manutencao + interditados`.
+- `livres` são os que o terminal pode alocar agora. `interditados` são vagas e docas desocupadas e
+  fora de manutenção, mas em **área interditada** (não recebem alocação); um recurso em manutenção
+  numa área interditada conta como `em_manutencao`. Equipamento não tem área: `interditados` é
+  sempre `0` nos grupos de equipamento.
+- `outros_equipamentos` é o equipamento cadastrado sem categoria (`categoria: null` em
+  `GET /resources`); a soma dos três grupos de equipamento fecha com o total de equipamentos.
+- `limites` = `{maximo_por_pedido, maximo_ativos_por_tipo}` (hoje 50 e 200); o Front deve usá-los em
+  vez de repetir os números.
+- `GET /dashboard` continua contando vagas e docas **por estado do recurso** (`por_estado`), sem
+  considerar a interdição da área; as áreas interditadas vêm à parte, em `areas_interditadas`.
+
+Respostas dos `POST`: `{afetados, capacidade}`. `afetados` são os códigos (vaga e doca) ou nomes
+(equipamento) criados ou desativados; `capacidade` é a mesma estrutura de `GET /capacity`, **depois**
+da mudança. Os códigos e nomes novos seguem o maior número já usado por recursos ativos **ou já
+desativados** (`V-04`, `D-03`, `Guindaste 2`...): um número desativado nunca é reaproveitado.
+
+`quantidade` é um inteiro de 1 a 50 por pedido, e o terminal comporta até 200 recursos ativos de cada
+tipo (vagas, docas, equipamentos).
+
+Desativar um recurso o tira da alocação e de `GET /resources`, mas não apaga nada: alocações,
+ocorrências e eventos que o citam continuam válidos e consultáveis. Só é aceito recurso desocupado
+(livre ou disponível), fora de manutenção e, para vaga e doca, em área não interditada. Esta API não
+reativa recursos.
+
+Erros (formato da seção 6):
+
+| Status | Quando |
+|---|---|
+| 401 `NAO_AUTENTICADO` | sem token ou token inválido |
+| 403 `PERMISSAO_NEGADA` | função diferente de ADMINISTRADOR em qualquer `POST /capacity/...` |
+| 422 | corpo inválido (`quantidade` fora de 1 a 50 ou não inteira, campo desconhecido, `categoria` inválida, `area_id` ou `recurso_id` que não é UUID): `{detail:[...]}`; `tipo` = `area` em `deactivate`: `DADO_INVALIDO` |
+| 404 `NAO_ENCONTRADO` | área inexistente; recurso inexistente **ou já desativado** (repetir a desativação) |
+| 409 `REGRA_VIOLADA` | passaria de 200 recursos ativos do tipo; recurso ocupado, em manutenção ou em área interditada na desativação |
 
 ## 6. Formato de erro (inalterado)
 

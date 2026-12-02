@@ -12,12 +12,19 @@ Estados: vaga e doca usam ``LIVRE``; equipamento usa ``DISPONIVEL``; todos usam 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from app.domain.contexto import Contexto
 from app.domain.erros import ErroDeDominio, ErroDeValidacao, NaoEncontrado
-from app.domain.tipos import EstadoRecurso, TipoOperacao, TipoRecurso
+from app.domain.tipos import CategoriaEquipamento, EstadoRecurso, TipoOperacao, TipoRecurso
+
+# Travas de sanidade do RF10 (não são regra do cliente): um pedido cria no máximo 50 recursos e o
+# terminal não passa de 200 de cada tipo ativos. Evitam o erro de digitação que criaria milhares.
+MAXIMO_POR_PEDIDO = 50
+MAXIMO_ATIVOS_POR_TIPO = 200
 
 
 @dataclass
@@ -184,6 +191,7 @@ class Equipamento(_Ocupavel):
         {TipoOperacao.CARGA, TipoOperacao.DESCARGA}
     )
     aceita_carga_fragil: bool = False
+    categoria: CategoriaEquipamento | None = None
     _estado: EstadoRecurso = field(default=EstadoRecurso.DISPONIVEL, init=False)
     _operacao_id: UUID | None = field(default=None, init=False)
 
@@ -202,6 +210,7 @@ class Equipamento(_Ocupavel):
             {TipoOperacao.CARGA, TipoOperacao.DESCARGA}
         ),
         aceita_carga_fragil: bool = False,
+        categoria: CategoriaEquipamento | None = None,
         estado: EstadoRecurso = EstadoRecurso.DISPONIVEL,
         operacao_id: UUID | None = None,
     ) -> Equipamento:
@@ -210,9 +219,88 @@ class Equipamento(_Ocupavel):
             nome=nome,
             tipos_compativeis=tipos_compativeis,
             aceita_carga_fragil=aceita_carga_fragil,
+            categoria=categoria,
         )
         equipamento._reconstituir_estado(estado, operacao_id)
         return equipamento
+
+
+@dataclass(frozen=True)
+class ContagemDeRecursos:
+    """Quantos recursos ativos de um grupo há e em que situação estão.
+
+    Cada recurso cai em UMA só situação, na ordem ocupado, em manutenção, interditado; por isso
+    ``total = livres + ocupados + em_manutencao + interditados``:
+
+    - ``ocupados``: em uso por uma operação;
+    - ``em_manutencao``: fora de uso por manutenção (mesmo que a área esteja interditada);
+    - ``interditados``: vaga ou doca desocupada e fora de manutenção, mas em área interditada, que
+      não recebe alocação (equipamento não tem área: sempre 0);
+    - ``livres``: os que o terminal pode alocar agora.
+    """
+
+    total: int
+    livres: int
+    ocupados: int
+    em_manutencao: int
+    interditados: int
+
+
+@dataclass(frozen=True)
+class Capacidade:
+    """A capacidade do terminal (RF10): recursos ativos por grupo.
+
+    Empilhadeiras e guindastes são as categorias do enunciado; ``outros_equipamentos`` guarda o
+    equipamento sem categoria, para a soma dos três fechar com o total de equipamentos.
+    """
+
+    vagas: ContagemDeRecursos
+    docas: ContagemDeRecursos
+    empilhadeiras: ContagemDeRecursos
+    guindastes: ContagemDeRecursos
+    outros_equipamentos: ContagemDeRecursos
+
+
+def _em_area_interditada(recurso: Vaga | Doca | Equipamento) -> bool:
+    return isinstance(recurso, (Vaga, Doca)) and recurso.area.interditada
+
+
+def _contar(itens: Sequence[Vaga | Doca | Equipamento]) -> ContagemDeRecursos:
+    ocupados = sum(1 for r in itens if r.estado is EstadoRecurso.OCUPADO)
+    manutencao = sum(1 for r in itens if r.estado is EstadoRecurso.EM_MANUTENCAO)
+    interditados = sum(1 for r in itens if r.livre and _em_area_interditada(r))
+    return ContagemDeRecursos(
+        total=len(itens),
+        livres=len(itens) - ocupados - manutencao - interditados,
+        ocupados=ocupados,
+        em_manutencao=manutencao,
+        interditados=interditados,
+    )
+
+
+def normalizar_identificador(texto: str) -> str:
+    """A mesma chave de unicidade do banco (``upper(btrim(...))``)."""
+    return texto.strip().upper()
+
+
+def _exigir_quantidade(quantidade: object) -> int:
+    if (
+        isinstance(quantidade, bool)
+        or not isinstance(quantidade, int)
+        or not 1 <= quantidade <= MAXIMO_POR_PEDIDO
+    ):
+        raise ErroDeValidacao(
+            f"A quantidade deve ser um número inteiro de 1 a {MAXIMO_POR_PEDIDO}."
+        )
+    return quantidade
+
+
+def _descricao(recurso: Vaga | Doca | Equipamento) -> str:
+    if isinstance(recurso, Vaga):
+        return f"A vaga {recurso.codigo}"
+    if isinstance(recurso, Doca):
+        return f"A doca {recurso.codigo}"
+    return f"O equipamento {recurso.nome}"
 
 
 def _ids_unicos(itens: list, rotulo: str) -> None:
@@ -229,6 +317,13 @@ class Recursos:
     vagas: list[Vaga] = field(default_factory=list)
     docas: list[Doca] = field(default_factory=list)
     equipamentos: list[Equipamento] = field(default_factory=list)
+    # Códigos (vaga, doca) e nomes (equipamento) de recursos JÁ DESATIVADOS, em forma normalizada.
+    # Um recurso desativado sai das listas acima, mas o histórico ainda aponta para ele: o código
+    # continua reservado e nenhum recurso novo o reutiliza.
+    retirados: dict[TipoRecurso, frozenset[str]] = field(default_factory=dict)
+    _desativados: list[Vaga | Doca | Equipamento] = field(
+        default_factory=list, init=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         _ids_unicos(self.areas, "áreas")
@@ -319,6 +414,160 @@ class Recursos:
             vaga = self.vaga_da(operacao_id)
             if vaga is not None:
                 vaga.liberar()
+
+    # --- capacidade (RF10, administração) --------------------------------------------------
+    @property
+    def desativados(self) -> tuple[Vaga | Doca | Equipamento, ...]:
+        """Os recursos desativados nesta unidade de trabalho (o repositório os grava como tais)."""
+        return tuple(self._desativados)
+
+    def capacidade(self) -> Capacidade:
+        equipamentos = self.equipamentos
+        por_categoria = {
+            categoria: [e for e in equipamentos if e.categoria is categoria]
+            for categoria in CategoriaEquipamento
+        }
+        sem_categoria = [e for e in equipamentos if e.categoria is None]
+        return Capacidade(
+            vagas=_contar(self.vagas),
+            docas=_contar(self.docas),
+            empilhadeiras=_contar(por_categoria[CategoriaEquipamento.EMPILHADEIRA]),
+            guindastes=_contar(por_categoria[CategoriaEquipamento.GUINDASTE]),
+            outros_equipamentos=_contar(sem_categoria),
+        )
+
+    def _proximos_nomes(
+        self,
+        tipo: TipoRecurso,
+        ativos: Sequence[str],
+        prefixo: str,
+        separador: str,
+        largura: int,
+        quantidade: int,
+    ) -> list[str]:
+        """``quantidade`` nomes novos (``V-21``, ``Empilhadeira 4``…) depois do MAIOR número já
+        usado por ativos ou desativados: um número nunca é reaproveitado, porque o histórico
+        ainda aponta para o recurso que o tinha."""
+        usados = {normalizar_identificador(n) for n in ativos} | self.retirados.get(
+            tipo, frozenset()
+        )
+        padrao = re.compile(rf"^{re.escape(prefixo)}{re.escape(separador)}(\d+)$", re.IGNORECASE)
+        ultimo = max((int(m.group(1)) for n in usados if (m := padrao.match(n))), default=0)
+        nomes: list[str] = []
+        while len(nomes) < quantidade:
+            ultimo += 1
+            nome = f"{prefixo}{separador}{ultimo:0{largura}d}"
+            if normalizar_identificador(nome) not in usados:
+                nomes.append(nome)
+        return nomes
+
+    @staticmethod
+    def _exigir_espaco(rotulo: str, ativos: int, quantidade: int) -> None:
+        if ativos + quantidade > MAXIMO_ATIVOS_POR_TIPO:
+            raise ErroDeDominio(
+                f"O terminal comporta até {MAXIMO_ATIVOS_POR_TIPO} {rotulo} ativas; "
+                f"há {ativos} e o pedido acrescentaria {quantidade}."
+            )
+
+    def adicionar_vagas(self, area_id: UUID, quantidade: int, ctx: Contexto) -> list[Vaga]:
+        quantidade = _exigir_quantidade(quantidade)
+        area = self.obter_area(area_id)
+        self._exigir_espaco("vagas", len(self.vagas), quantidade)
+        codigos = self._proximos_nomes(
+            TipoRecurso.VAGA, [v.codigo for v in self.vagas], "V", "-", 2, quantidade
+        )
+        novas = [Vaga(ctx.novo_id(), codigo, area) for codigo in codigos]
+        self.vagas.extend(novas)
+        return novas
+
+    def adicionar_docas(
+        self, area_id: UUID, quantidade: int, ctx: Contexto, tipo: TipoOperacao | None = None
+    ) -> list[Doca]:
+        quantidade = _exigir_quantidade(quantidade)
+        if tipo is not None and not isinstance(tipo, TipoOperacao):
+            raise ErroDeValidacao("Tipo de doca inválido.")
+        area = self.obter_area(area_id)
+        self._exigir_espaco("docas", len(self.docas), quantidade)
+        codigos = self._proximos_nomes(
+            TipoRecurso.DOCA, [d.codigo for d in self.docas], "D", "-", 2, quantidade
+        )
+        novas = [Doca(ctx.novo_id(), codigo, area, tipo=tipo) for codigo in codigos]
+        self.docas.extend(novas)
+        return novas
+
+    def adicionar_equipamentos(
+        self,
+        categoria: CategoriaEquipamento,
+        quantidade: int,
+        ctx: Contexto,
+        tipos_compativeis: frozenset[TipoOperacao] | None = None,
+        aceita_carga_fragil: bool = False,
+    ) -> list[Equipamento]:
+        quantidade = _exigir_quantidade(quantidade)
+        if not isinstance(categoria, CategoriaEquipamento):
+            raise ErroDeValidacao("Categoria de equipamento inválida.")
+        compativeis = frozenset(
+            tipos_compativeis if tipos_compativeis is not None else set(TipoOperacao)
+        )
+        if not compativeis or not all(isinstance(t, TipoOperacao) for t in compativeis):
+            raise ErroDeValidacao("O equipamento precisa atender carga, descarga ou ambas.")
+        self._exigir_espaco("equipamentos", len(self.equipamentos), quantidade)
+        rotulo = categoria.name.capitalize()
+        nomes = self._proximos_nomes(
+            TipoRecurso.EQUIPAMENTO, [e.nome for e in self.equipamentos], rotulo, " ", 1, quantidade
+        )
+        novos = [
+            Equipamento(
+                ctx.novo_id(),
+                nome,
+                tipos_compativeis=compativeis,
+                aceita_carga_fragil=bool(aceita_carga_fragil),
+                categoria=categoria,
+            )
+            for nome in nomes
+        ]
+        self.equipamentos.extend(novos)
+        return novos
+
+    def desativar(self, tipo: TipoRecurso, id_: UUID) -> Vaga | Doca | Equipamento:
+        """Tira o recurso da operação do terminal SEM apagá-lo: ele deixa de ser alocado, mas as
+        alocações, ocorrências e eventos que o citam continuam válidos.
+
+        Só recurso LIVRE (ou DISPONÍVEL), fora de manutenção e, para vaga e doca, em área não
+        interditada. Qualquer outro caso é recusado sem alterar nada.
+        """
+        recurso: Vaga | Doca | Equipamento
+        if tipo is TipoRecurso.VAGA:
+            recurso = self.obter_vaga(id_)
+        elif tipo is TipoRecurso.DOCA:
+            recurso = self.obter_doca(id_)
+        elif tipo is TipoRecurso.EQUIPAMENTO:
+            recurso = self.obter_equipamento(id_)
+        else:
+            raise ErroDeValidacao("Só vaga, doca ou equipamento podem ser desativados.")
+        quem = _descricao(recurso)
+        if recurso.estado is EstadoRecurso.OCUPADO:
+            raise ErroDeDominio(
+                f"{quem} está ocupado por uma operação: conclua ou interrompa a operação antes."
+            )
+        if recurso.estado is EstadoRecurso.EM_MANUTENCAO:
+            raise ErroDeDominio(f"{quem} está em manutenção: encerre a manutenção antes.")
+        if isinstance(recurso, (Vaga, Doca)) and recurso.area.interditada:
+            raise ErroDeDominio(
+                f"{quem} está na área {recurso.area.nome}, interditada: reabra a área antes."
+            )
+        chave = normalizar_identificador(
+            recurso.nome if isinstance(recurso, Equipamento) else recurso.codigo
+        )
+        if tipo is TipoRecurso.VAGA:
+            self.vagas.remove(recurso)  # type: ignore[arg-type]
+        elif tipo is TipoRecurso.DOCA:
+            self.docas.remove(recurso)  # type: ignore[arg-type]
+        else:
+            self.equipamentos.remove(recurso)  # type: ignore[arg-type]
+        self.retirados[tipo] = self.retirados.get(tipo, frozenset()) | {chave}
+        self._desativados.append(recurso)
+        return recurso
 
     # --- manutenção e interdição (supervisão) ----------------------------------------------
     def alterar_manutencao(self, tipo: TipoRecurso, id_: UUID, em_manutencao: bool) -> None:

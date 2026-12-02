@@ -35,6 +35,7 @@ ENUMS: dict[str, type[Enum]] = {
     "funcao_funcionario": tipos.FuncaoFuncionario,
     "tipo_evento": tipos.TipoEvento,
     "desfecho_interrupcao": tipos.DesfechoInterrupcao,
+    "categoria_equipamento": tipos.CategoriaEquipamento,
 }
 
 # Enums do domínio que, de propósito, NÃO existem no banco.
@@ -67,7 +68,7 @@ def test_sobe_desce_e_sobe_de_novo(banco_vazio):
         depois_de_subir = _objetos(motor)
         assert depois_de_subir["tabelas"] == TABELAS
         assert depois_de_subir["tipos"] == set(ENUMS)
-        assert len(depois_de_subir["funcoes"]) == 4
+        assert len(depois_de_subir["funcoes"]) == 5
 
         reverter(banco_vazio)
         assert _objetos(motor) == {"tabelas": set(), "tipos": set(), "funcoes": set()}

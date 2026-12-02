@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, LayoutDashboard, LayoutGrid, ListOrdered, TriangleAlert, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, LayoutDashboard, Gauge, LayoutGrid, ListOrdered, TriangleAlert, Users, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/auth/auth-provider";
 import type { Permissao } from "@/auth/permissoes";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,10 @@ const GRUPOS: Grupo[] = [
   },
   {
     rotulo: "Administração",
-    itens: [{ href: "/funcionarios", rotulo: "Funcionários", icone: Users, permissao: "gerenciar_funcionarios" }],
+    itens: [
+      { href: "/funcionarios", rotulo: "Funcionários", icone: Users, permissao: "gerenciar_funcionarios" },
+      { href: "/capacidade", rotulo: "Capacidade", icone: Gauge, permissao: "adicionar_vagas" },
+    ],
   },
 ];
 

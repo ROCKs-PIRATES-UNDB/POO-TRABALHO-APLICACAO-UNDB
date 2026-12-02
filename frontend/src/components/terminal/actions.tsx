@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * Estados cobertos: default, hover, focus-visible (anel global de 2 px), active
  * (pressionado) e selected (chips). `Acao` navega (link); `BotaoAcao` executa.
  */
-export type VarianteAcao = "primary" | "outline" | "ghost" | "link";
+export type VarianteAcao = "primary" | "outline" | "ghost" | "link" | "danger";
 
 const base =
   "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-ds-lg text-sm font-medium transition-colors select-none active:translate-y-px";
@@ -17,6 +17,8 @@ const variantes: Record<VarianteAcao, string> = {
   outline:
     "border border-line-brand bg-surface text-brand hover:bg-selected active:bg-on-brand-muted",
   ghost: "border border-line bg-surface text-t1 hover:bg-canvas active:bg-selected",
+  /** Confirmação de ação destrutiva (ex.: desativar um recurso). */
+  danger: "bg-critical text-on-brand hover:opacity-90 active:opacity-80",
   link: "rounded-ds-sm px-0 text-brand underline-offset-4 hover:underline active:opacity-80",
 };
 

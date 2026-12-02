@@ -113,7 +113,7 @@ ESPECIFICAS: dict[str, tuple[type[ErroDePersistencia], str]] = {
     # gatilhos
     "trg_alocacao_recurso_em_servico": (
         RecursoEmManutencao,
-        "O recurso está em manutenção e não pode ser alocado.",
+        "O recurso está em manutenção ou desativado e não pode ser alocado.",
     ),
     "trg_vaga_manutencao": (
         RecursoOcupado,
@@ -126,6 +126,18 @@ ESPECIFICAS: dict[str, tuple[type[ErroDePersistencia], str]] = {
     "trg_equipamento_manutencao": (
         RecursoOcupado,
         "O equipamento está em uso e não pode entrar em manutenção.",
+    ),
+    "trg_vaga_desativar": (
+        RecursoOcupado,
+        "A vaga está ocupada ou em manutenção e não pode ser desativada.",
+    ),
+    "trg_doca_desativar": (
+        RecursoOcupado,
+        "A doca está ocupada ou em manutenção e não pode ser desativada.",
+    ),
+    "trg_equipamento_desativar": (
+        RecursoOcupado,
+        "O equipamento está em uso ou em manutenção e não pode ser desativado.",
     ),
     "trg_historico_evento_imutavel": (
         HistoricoImutavel,

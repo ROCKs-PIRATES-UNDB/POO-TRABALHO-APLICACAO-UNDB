@@ -158,6 +158,15 @@ def _manutencao_de_ocupado(tipo: str):
     return montar
 
 
+def _desativar_ocupado(tipo: str):
+    def montar(c, s):
+        r = getattr(c, tipo)()
+        c.alocar(c.operacao(), **{f"{tipo}_id": r.id})
+        return _sql(s, f"UPDATE {tipo} SET ativo = false WHERE id = :i", i=r.id)
+
+    return montar
+
+
 def _evento_imutavel(c, s):
     e = c.evento(c.operacao())
     return _sql(s, "UPDATE historico_evento SET descricao = 'x' WHERE id = :i", i=e.id)
@@ -214,6 +223,9 @@ CASOS: dict[str, Callable] = {
     "trg_vaga_manutencao": _manutencao_de_ocupado("vaga"),
     "trg_doca_manutencao": _manutencao_de_ocupado("doca"),
     "trg_equipamento_manutencao": _manutencao_de_ocupado("equipamento"),
+    "trg_vaga_desativar": _desativar_ocupado("vaga"),
+    "trg_doca_desativar": _desativar_ocupado("doca"),
+    "trg_equipamento_desativar": _desativar_ocupado("equipamento"),
     "trg_historico_evento_imutavel": _evento_imutavel,
     "trg_inspecao_imutavel": _inspecao_imutavel,
     "trg_politica_fila_imutavel": _politica_imutavel,

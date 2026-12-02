@@ -11,10 +11,14 @@ from app.domain import permissoes
 from app.domain.cadastro import Funcionario
 from app.domain.erros import ErroDePermissao
 from app.domain.permissoes import (
+    ADICIONAR_DOCAS,
+    ADICIONAR_EQUIPAMENTOS,
+    ADICIONAR_VAGAS,
     ALTERAR_INTERDICAO,
     ALTERAR_MANUTENCAO,
     AUTORIZAR_ENTRADA,
     CANCELAR,
+    DESATIVAR_RECURSO,
     FINALIZAR_OPERACAO,
     GERENCIAR_FUNCIONARIOS,
     INICIAR_OPERACAO,
@@ -66,6 +70,11 @@ MATRIZ_ESPERADA = {
     ALTERAR_MANUTENCAO: {SUP, ADM},
     ALTERAR_INTERDICAO: {SUP, ADM},
     GERENCIAR_FUNCIONARIOS: {ADM},
+    # RF10: só a administração mexe na capacidade do terminal
+    ADICIONAR_VAGAS: {ADM},
+    ADICIONAR_DOCAS: {ADM},
+    ADICIONAR_EQUIPAMENTOS: {ADM},
+    DESATIVAR_RECURSO: {ADM},
 }
 
 
@@ -108,9 +117,17 @@ class TestMatrizDaD4P:
         assert POLITICA_VIGENTE.funcoes_de(GERENCIAR_FUNCIONARIOS) == {ADM}
 
     def test_supervisao_e_administracao_cobrem_tudo_o_que_as_demais_funcoes_fazem(self):
-        # Exceções documentadas: funcionários (só ADM) e iniciar operação (só OPERADOR, RF03).
+        # Exceções documentadas: funcionários e capacidade do terminal (RF10) só da ADM, e iniciar
+        # operação (só OPERADOR, RF03).
+        so_adm = {
+            GERENCIAR_FUNCIONARIOS,
+            ADICIONAR_VAGAS,
+            ADICIONAR_DOCAS,
+            ADICIONAR_EQUIPAMENTOS,
+            DESATIVAR_RECURSO,
+        }
         for acao, funcoes in MATRIZ_ESPERADA.items():
-            if acao not in (GERENCIAR_FUNCIONARIOS, INICIAR_OPERACAO):
+            if acao not in so_adm | {INICIAR_OPERACAO}:
                 assert SUPERVISAO <= funcoes, acao
 
     def test_so_o_operador_inicia_operacao(self):

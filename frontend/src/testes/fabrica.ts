@@ -35,8 +35,8 @@ export const recursos = (extra: Partial<RecursosResposta> = {}): RecursosRespost
     { id: "d2", codigo: "D2", area_id: "area-1", area_nome: "Pátio A", tipo: null, estado: "LIVRE", operacao_id: null },
   ] satisfies DocaStatus[],
   equipamentos: [
-    { id: "e1", nome: "EQ-01", aceita_carga_fragil: true, estado: "OCUPADO", operacao_id: "op-1" },
-    { id: "e2", nome: "EQ-02", aceita_carga_fragil: false, estado: "DISPONIVEL", operacao_id: null },
+    { id: "e1", nome: "EQ-01", aceita_carga_fragil: true, categoria: "empilhadeira", estado: "OCUPADO", operacao_id: "op-1" },
+    { id: "e2", nome: "EQ-02", aceita_carga_fragil: false, categoria: null, estado: "DISPONIVEL", operacao_id: null },
   ] satisfies EquipamentoStatus[],
   ...extra,
 });
