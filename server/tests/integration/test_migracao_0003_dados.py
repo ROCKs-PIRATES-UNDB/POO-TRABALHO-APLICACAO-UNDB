@@ -55,12 +55,16 @@ def test_dados_existentes_ficam_ativos_e_a_categoria_so_vem_de_nome_inequivoco(m
     atualizar(url, "0003")
     assert _sql(motor, "SELECT ativo FROM vaga") == [(True,)]
     assert _sql(motor, "SELECT ativo FROM doca") == [(True,)]
-    assert _sql(motor, "SELECT nome, ativo, categoria::text FROM equipamento ORDER BY nome") == [
-        ("Empilhadeira 1", True, "EMPILHADEIRA"),
-        ("Guindaste de descarga 1", True, "GUINDASTE"),
-        ("Ponte rolante 1", True, None),  # sem categoria: classificar seria inventar o dado
-        ("empilhadeira 2", True, "EMPILHADEIRA"),
-    ]
+    linhas = _sql(motor, "SELECT nome, ativo, categoria::text FROM equipamento")
+    por_nome = {nome: (ativo, categoria) for nome, ativo, categoria in linhas}
+    # Sem ORDER BY de texto: a ordem depende da collation do banco (C vs en_US).
+    assert len(por_nome) == len(linhas), "os nomes dos equipamentos semeados devem ser únicos"
+    assert por_nome == {
+        "Empilhadeira 1": (True, "EMPILHADEIRA"),
+        "empilhadeira 2": (True, "EMPILHADEIRA"),
+        "Guindaste de descarga 1": (True, "GUINDASTE"),
+        "Ponte rolante 1": (True, None),  # sem categoria: classificar seria inventar o dado
+    }
 
 
 def test_downgrade_remove_so_o_esquema_e_preserva_os_recursos(motor_em_0002):
