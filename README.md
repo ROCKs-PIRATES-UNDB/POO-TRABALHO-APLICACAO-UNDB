@@ -148,7 +148,7 @@ docker compose exec api python -m app.cli carregar-recursos-demonstracao   # opc
 
 > **Swagger no Compose:** o compose usa `ENV: ${ENV:-production}`. Sem `ENV`, a API sobe como produção e `/api/v1/docs` responde 404 (padrão seguro). O `.env.example` traz `ENV=development`, então o fluxo acima (`cp .env.example .env`) já expõe o Swagger em <http://localhost:8000/api/v1/docs>; para desligá-lo, use `ENV=production`.
 
-> O build da imagem e a subida de `db` + `api` foram **validados em 26/11/2026** (Docker Desktop, Windows): migração, criação do administrador, carga dos recursos, `/health`, login e `/dashboard` no contêiner. O `carregar-demonstracao-completa` foi validado em **01/12/2026** num banco Docker isolado, com `ENV=production` e as confirmações exigidas; execuções repetidas não alteraram registros, ids nem totais, e o banco original do projeto não foi tocado. **Não foi executado em contêiner** o fluxo completo de operações (chegada → liberação) nem o Front contra essa API. Detalhes e roteiro: [`server/README.md`](server/README.md#validar-o-docker-na-sua-máquina).
+O roteiro completo, com verificação de saúde da API e primeiro login, está em [`server/README.md`](server/README.md#validar-o-docker-na-sua-máquina).
 
 ### Dados de demonstração completos (opcional)
 
@@ -180,16 +180,23 @@ npm run contrato         # regenera os tipos da API a partir de server/docs/open
 
 ## Integração contínua
 
-`.github/workflows/ci.yml` (GitHub Actions) valida *push* e *pull request* para `main` e
-`feat/integracao-final`: no back-end, `ruff check`, `ruff format --check`, `mypy` e `pytest` (com um
-PostgreSQL descartável); no front-end, `npm ci`, ESLint, `tsc --noEmit`, testes unitários, verificação
-do contrato da API e build de produção. Não faz deploy nem publica imagens, e os roteiros E2E
-(Playwright) ficam fora dele. Detalhes de saúde/readiness e requisitos de implantação em
-`server/README.md` ("Saúde, documentação e implantação").
+A CI (GitHub Actions, `.github/workflows/ci.yml`) roda a cada *push* e *pull request* para `main` e
+`feat/integracao-final`, e também pode ser disparada manualmente.
+
+No back-end, verifica lint, formatação, tipagem e testes, incluindo os de integração com um
+PostgreSQL descartável. No front-end, verifica lint, tipagem, testes unitários, se os tipos da API
+estão em dia com o OpenAPI versionado e se o build de produção compila.
+
+A CI não faz deploy, não publica imagens e não executa os roteiros E2E (Playwright), que ficam fora
+dela. Detalhes de saúde/readiness e requisitos de implantação estão em `server/README.md`
+("Saúde, documentação e implantação").
 
 ## Desenvolvimento
 
-- A fonte da verdade das regras de negócio é o back-end; o front representa essas regras sem duplicar decisões críticas.
-- O esquema do banco vem só das migrações do Alembic (`server/app/infrastructure/db/migrations`).
-- Instantes são guardados em UTC; `TERMINAL_TZ` define o que é "hoje" nos relatórios.
-- Rotas sob `/api/v1`; erros no formato `{"codigo": "...", "detail": "..."}`.
+- O back-end é a fonte da verdade das regras de negócio. O front-end apenas as representa, sem
+  duplicar decisões críticas.
+- O esquema do banco é definido somente pelas migrações do Alembic, em
+  `server/app/infrastructure/db/migrations`.
+- Os instantes são guardados em UTC. A variável `TERMINAL_TZ` define o fuso usado para decidir o que
+  é "hoje" nos relatórios.
+- As rotas ficam sob `/api/v1`, e os erros seguem o formato `{"codigo": "...", "detail": "..."}`.

@@ -151,16 +151,9 @@ Relatório da etapa: `docs/etapa-5-chegada-triagem-entrada.md`.
   dedicado**, tudo ou nada e idempotente; exige `--confirmo-ambiente-de-demonstracao`). Guia
   completo, com os cenários C1–C17: [`docs/demonstracao-completa.md`](docs/demonstracao-completa.md).
 - **Docker:** `docker compose up` (exige `POSTGRES_PASSWORD` e `AUTH_SECRET_KEY` no `.env`; ver
-  `.env.example`). **Validado em 26/11/2026** no computador da autora (Docker Desktop, Windows): a
-  imagem foi construída de verdade, `db` e `api` subiram saudáveis, a migração foi aplicada na
-  subida e `criar-administrador`, `carregar-recursos-demonstracao`, `/health`, login e
-  `/dashboard` funcionaram dentro do contêiner (relato em
-  `../frontend/docs/validacao-e2e-etapa-6-1.md`). O `carregar-demonstracao-completa` foi
-  validado em 01/12/2026 num banco Docker isolado, com `ENV=production` e as confirmações exigidas;
-  execuções repetidas não alteraram registros, ids nem totais, e o banco original do projeto não
-  foi tocado. **Não executado em contêiner:** o fluxo completo de operações (chegada → liberação) e
-  o Front contra essa API; também não foram medidos o build em máquina limpa nem `down`/`up` com
-  persistência do volume. O roteiro abaixo reproduz a validação.
+  `.env.example`). A migração é aplicada na subida da API. O passo a passo está em "Validar o Docker
+  na sua máquina", abaixo. `carregar-demonstracao-completa` deve ser usado só em banco dedicado à
+  demonstração.
 
 ### Validar o Docker na sua máquina
 
@@ -181,13 +174,9 @@ docker compose exec api python -m app.cli carregar-recursos-demonstracao   # opc
 docker compose down            # (acrescente -v para apagar o volume do banco)
 ```
 
-Verificado sem Docker (instalação do pacote em ambiente limpo, fora da pasta do código): `pip install .`
-inclui as migrações; `python -m app.cli migrar` (duas vezes), `criar-administrador --senha-stdin`,
-`uvicorn app.main:create_app --factory`, `/health` 200, rota protegida sem token 401 e login 200.
-`docker compose config` com variáveis válidas gera a configuração; sem elas, falha pedindo
-`POSTGRES_PASSWORD` e `AUTH_SECRET_KEY`. O `docker build` e o `docker compose up` (incluindo o
-`HEALTHCHECK` e a imagem `postgres:16`) foram validados na máquina da autora em 26/11/2026; o que
-continua sem validação em contêiner está descrito no item **Docker** acima.
+A instalação do pacote (`pip install .`) inclui as migrações, então `python -m app.cli migrar` também
+funciona fora da pasta do código. `docker compose config` falha se `POSTGRES_PASSWORD` ou
+`AUTH_SECRET_KEY` não estiverem definidas.
 
 ## Saúde, documentação e implantação
 
@@ -218,13 +207,12 @@ contrato do Front-End).
 as três rotas respondem `404`. O arquivo versionado `docs/openapi-v1.json` e a geração do contrato do
 Front-End não mudam (usam `app.openapi()`, que funciona em qualquer ambiente).
 
-**Swagger no Docker Compose.** O `docker-compose.yml` usa `ENV: ${ENV:-production}`: se `ENV` não
-estiver definida, a API sobe como `production` e `/api/v1/docs`, `/api/v1/openapi.json` e
-`/api/v1/redoc` respondem 404 (padrão seguro, mantido de propósito). O `.env.example` traz
-`ENV=development`; portanto, quem faz `cp .env.example .env` e sobe o compose tem a documentação
-interativa em <http://localhost:8000/api/v1/docs>. Para uma execução local com Swagger, deixe
-`ENV=development` no `.env` usado pelo Compose; para simular produção, use `ENV=production` (ou
-remova a linha). Mudar `ENV` exige recriar o contêiner da API (`docker compose up -d`).
+**Swagger no Docker Compose.** O `docker-compose.yml` usa `ENV: ${ENV:-production}`: sem `ENV`
+definida, a API sobe como `production` e `/api/v1/docs`, `/api/v1/openapi.json` e `/api/v1/redoc`
+respondem 404 (padrão seguro). O `.env.example` define `ENV=development`; ao copiá-lo para `.env`, a
+documentação interativa fica em <http://localhost:8000/api/v1/docs>. Para simular produção, use
+`ENV=production` ou remova a linha. Mudar `ENV` exige recriar o contêiner da API
+(`docker compose up -d`).
 
 **Configuração para produção.** O projeto não inclui infraestrutura de implantação; para publicar a
 API é preciso definir:
@@ -240,11 +228,11 @@ API é preciso definir:
 - Compilar o Front-End com `NEXT_PUBLIC_API_URL` apontando para essa API (ver `frontend/README.md`).
 
 **Integração contínua.** `.github/workflows/ci.yml` roda em *push* e *pull request* para `main` e
-`feat/integracao-final` (e manualmente, por `workflow_dispatch`). O job do back-end instala o pacote
-(`pip install ".[dev]"`, Python 3.12), roda `ruff check`, `ruff format --check`, `mypy app` e a suíte
-completa do `pytest` contra um PostgreSQL 16 descartável (serviço do próprio job, via
+`feat/integracao-final`, e manualmente por `workflow_dispatch`. O job do back-end instala o pacote
+(`pip install ".[dev]"`, Python 3.12) e executa `ruff check`, `ruff format --check`, `mypy app` e o
+`pytest` completo contra um PostgreSQL 16 descartável (serviço do próprio job, via
 `TEST_DATABASE_URL`). Não usa segredos, não faz deploy nem publica imagem. As dependências não têm
-*lockfile*: as versões podem variar entre execuções (ver pendências no relatório da Fase 3.4).
+*lockfile*, então as versões podem variar entre execuções.
 
 ## Testes e lint
 
