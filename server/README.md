@@ -5,7 +5,8 @@ configuração e testes iniciais), **B2** (domínio puro), **B3** (modelagem Pos
 SQLAlchemy 2 e migrações Alembic), **B4** (repositórios, transações, Unit of Work e controle de
 concorrência) e **B5** (chegada, documentação, inspeção e entrada no pátio: primeiros casos de uso
 e rotas de negócio) e **B6–B9** (alocação e execução, ocorrências e manutenção, fila/painel/
-relatórios, dados de demonstração e Docker), mais **autenticação e autorização** (D5-R/D4-P).
+relatórios, dados de demonstração e Docker), mais **autenticação e autorização** (D5-R/D4-P) e a
+**gestão de capacidade do terminal** (RF10).
 Contrato para o Front-End: `docs/contrato-api-v1-frontend.md` e `docs/openapi-v1.json`.
 
 > O domínio deste back-end foi portado, com correções, do primeiro back-end do projeto (uma API
@@ -101,8 +102,9 @@ Erros: `{"codigo": "...", "detail": "..."}`. 422 dado inválido, 404 não encont
 não autorizada, 409 regra recusada ou conflito (inclui "já possui operação ativa"), 500 defeito
 (sem SQL nem restrição na resposta, detalhe só no log), 503 sem `DATABASE_URL` ou com o banco
 inacessível (`BANCO_INDISPONIVEL`, sem host nem driver na resposta). A tabela completa
-está em `app/api/v1/erros.py`. Os caminhos e campos são uma **proposta de contrato** (seguem o
-`api.py` do primeiro back-end, já removido) para validar com o Back-End. **Desde a autenticação, `responsavel_id` não é mais
+está em `app/api/v1/erros.py`. Os caminhos e campos fazem parte do **contrato v1 vigente**
+(`docs/contrato-api-v1-frontend.md` e `docs/openapi-v1.json`; `tests/api/test_openapi_contrato.py`
+confere o OpenAPI versionado). **Desde a autenticação, `responsavel_id` não é mais
 enviado**: o responsável vem do token (`Authorization: Bearer ...`).
 
 Entrada no pátio **não** inicia a operação nem reserva doca ou equipamento (B6): ocupa só a vaga
@@ -113,7 +115,7 @@ escolhida por quem autoriza (`vaga_id`).
 `DATABASE_URL` a API sobe, `/health` responde e as rotas de negócio respondem 503.
 Relatório da etapa: `docs/etapa-5-chegada-triagem-entrada.md`.
 
-## Autenticação, autorização e demais rotas (B6–B9)
+## Autenticação, autorização e demais rotas (B6–B9 e RF10)
 
 - **Login:** `POST /api/v1/auth/login` (`login` + `senha`) devolve JWT; `GET /auth/me`,
   `POST /auth/change-password`. Senhas com Argon2id; token HS256 conferido a cada requisição no
@@ -127,6 +129,21 @@ Relatório da etapa: `docs/etapa-5-chegada-triagem-entrada.md`.
   `/finish`, `/release`. **Ocorrências/manutenção:** `/operations/{id}/occurrences`,
   `/resources`, `PUT /resources/{tipo}/{id}/maintenance`, `PUT /areas/{id}/interdiction`.
   **Consultas:** `/operations`, `/queue`, `/dashboard`, `/reports/summary`.
+- **Capacidade do terminal (RF10):** `GET /capacity` (qualquer funcionário autenticado) devolve a
+  capacidade **ativa** de vagas, docas, empilhadeiras, guindastes e outros equipamentos, cada grupo
+  com `total`, `livres`, `ocupados`, `em_manutencao` e `interditados`, mais os `limites`
+  (50 por pedido, 200 ativos por tipo). Só o **ADMINISTRADOR** altera: `POST /capacity/slots`,
+  `/capacity/docks` e `/capacity/equipment` acrescentam de 1 a 50 recursos (códigos e nomes
+  gerados pelo servidor, a partir do maior já usado, inclusive desativado) e
+  `POST /capacity/{tipo}/{recurso_id}/deactivate` (`vaga`, `doca` ou `equipment`) **desativa** um
+  recurso escolhido. Reduzir é desativar, nunca apagar: alocações, ocorrências e eventos que citam o
+  recurso continuam válidos. Só é aceito recurso livre, fora de manutenção e, para vaga e doca, em
+  área não interditada; não há reativação nem criação de áreas por esta API. A mudança carrega os
+  recursos com a mesma trava em ordem fixa das demais ações (ver "Persistência (B4)"). Esquema:
+  migração `0003_capacidade_do_terminal` (`ativo` em vaga, doca e equipamento; `categoria` do
+  equipamento; gatilhos que impedem alocar recurso desativado e desativar recurso ocupado ou em
+  manutenção). Os seeds de recursos não recriam nem reativam recurso desativado; `carregar-demonstracao-completa` repetido sobre uma carga já feita não altera nada, e, se um código da demonstração tiver sido desativado antes da primeira carga, o comando recusa sem gravar. Regras, erros e formato:
+  `docs/contrato-api-v1-frontend.md`, seção 5.2.
 - **CLI** (`python -m app.cli`): `migrar`, `criar-administrador` (senha por prompt ou
   `--senha-stdin`, nunca por argumento), `redefinir-senha`, `carregar-recursos-demonstracao`
   (idempotente; não cria funcionários nem credenciais) e `carregar-demonstracao-completa`
@@ -259,7 +276,7 @@ server/
     core/                 config (variáveis de ambiente), log, tempo (relógio injetável)
     domain/               regras de negócio puras            (B2: implementado; ver app/domain/__init__.py)
     application/          contratos, erros e casos de uso     (B4: contratos; B5: casos de uso)
-      casos_de_uso/       chegada, documentação, inspeção, entrada no pátio, consulta (B5)
+      casos_de_uso/       chegada, documentação, inspeção, entrada, execução, ocorrências, recursos, capacidade, consultas
       invariantes.py      confirmar_se_consistente: confere e só então confirma a transação
       repositorios.py     Protocols dos repositórios (sem SQLAlchemy)
       unidade_de_trabalho.py  Protocol da UnidadeDeTrabalho e da fábrica
@@ -267,13 +284,14 @@ server/
     infrastructure/db/    PostgreSQL                          (B3: modelos e migrações; B4: repositórios, UoW)
       base.py             Base declarativa, nomes de restrições, InstanteUTC, enums nativos
       engine.py           criar_engine / criar_fabrica_de_sessoes (sessão em UTC)
-      modelos/            16 modelos ORM (cadastro, recursos, operação e registros, política)
+      modelos/            17 modelos ORM (cadastro, recursos, operação e registros, política)
       mapeadores/         funções puras domínio ↔ ORM
       repositorios/       implementações SQLAlchemy dos contratos
       uow.py              UnidadeDeTrabalhoSqlAlchemy e criar_fabrica_de_uow
       traducao_de_erros.py  restrição do PostgreSQL → erro de persistência
-      migrations/         Alembic (0001_esquema_inicial, 0002_identidade_triagem_e_acesso)
-    api/v1/               rotas, esquemas, dependências      (/health e /operations, B5)
+      migrations/         Alembic (0001_esquema_inicial, 0002_identidade_triagem_e_acesso,
+                          0003_capacidade_do_terminal)
+    api/v1/               rotas, esquemas, dependências      (saúde, auth, operações, motoristas, funcionários e gestão, que inclui a capacidade)
       erros.py            erro de domínio/persistência → HTTP
       esquemas_operacao.py  corpos de entrada e resposta (separados do domínio e do ORM)
   tests/

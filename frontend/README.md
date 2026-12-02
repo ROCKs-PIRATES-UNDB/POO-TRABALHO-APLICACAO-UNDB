@@ -68,6 +68,7 @@ Todas as telas consomem a API real (`/api/v1`). O acesso exige login; a interfac
 | Ocorrências (todas, inclusive de operações finalizadas) | `/ocorrencias` | todos consultam; só supervisão e administrador resolvem |
 | Relatórios por período | `/relatorios` | todos |
 | Funcionários | `/funcionarios` | administrador |
+| Capacidade do terminal (RF10) | `/capacidade` | administrador (permissões `adicionar_vagas`, `adicionar_docas`, `adicionar_equipamentos` e `desativar_recurso`) |
 
 **Navegação (menu lateral).** Os itens aparecem agrupados nesta ordem; um grupo sem item permitido ao usuário não é exibido.
 
@@ -75,7 +76,7 @@ Todas as telas consomem a API real (`/api/v1`). O acesso exige login; a interfac
 |---|---|
 | OPERAÇÃO | Painel, Fila, Pátio e docas |
 | REGISTROS | Ocorrências, Relatórios |
-| ADMINISTRAÇÃO | Funcionários (só quem tem `gerenciar_funcionarios`) |
+| ADMINISTRAÇÃO | Funcionários (só quem tem `gerenciar_funcionarios`), Capacidade (só quem tem `adicionar_vagas`) |
 
 - Selecionar um item abre o painel contextual (a seleção fica na URL); `Esc` fecha.
 - Chegada, documentação, inspeção, entrada, prévia de alocação, início/retomada, interrupção, cancelamento, finalização, liberação, ocorrências, manutenção e interdição executam no back-end e atualizam os dados em seguida.
@@ -84,6 +85,7 @@ Todas as telas consomem a API real (`/api/v1`). O acesso exige login; a interfac
 ### Onde encontrar cada função
 
 - **Equipamentos e docas:** em Pátio e docas (`/patio`), nas seções de recursos, com estado e manutenção.
+- **Capacidade (RF10):** em Capacidade (`/capacidade`, menu ADMINISTRAÇÃO). Mostra vagas, docas, empilhadeiras e guindastes ativos (e "outros equipamentos", quando houver equipamento sem categoria), com total, livres, ocupados, em manutenção e interditados. *Acrescentar* cria recursos novos (quantidade; para vagas e docas, a área e, nas docas, a operação atendida; para empilhadeiras e guindastes, as operações atendidas e se aceitam carga frágil) e *Reduzir* desativa o recurso escolhido, com confirmação; nada é apagado. Os limites por pedido e por tipo vêm da API. Quem não é administrador não vê o item no menu.
 - **Caminhões:** pela Fila (`/fila`). A busca por placa fica na barra superior; com a placa completa, a seção "Operações anteriores" mostra o histórico das operações já liberadas ou canceladas.
 - **Registro de chegada:** botão "Registrar chegada" na barra superior, visível para quem tem a permissão de registrar chegada.
 - **Login (`/login`):** tela de acesso, fora do menu de navegação.
@@ -114,7 +116,8 @@ frontend/
     │       ├── patio/
     │       ├── ocorrencias/
     │       ├── relatorios/
-    │       └── funcionarios/
+    │       ├── funcionarios/
+    │       └── capacidade/
     ├── components/
     │   ├── ui/              ← componentes base (shadcn/ui)
     │   ├── layout/          ← menu lateral, barra superior

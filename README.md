@@ -25,6 +25,7 @@ O controle do terminal era feito por planilhas e mensagens entre funcionários, 
 - **Execução:** iniciar/retomar, interromper, cancelar, finalizar e liberar, cada uma registrada no histórico (append-only), com o responsável.
 - **Ocorrências:** 8 tipos (equipamento quebrado, documentação irregular, carga divergente, acidente, área interditada, atraso, cancelamento e caminhão com problema), sempre ligadas a uma operação; gestão global de ocorrências.
 - **Recursos:** manutenção de vagas, docas e equipamentos e interdição de áreas.
+- **Capacidade do terminal (RF10):** o administrador acrescenta vagas, docas, empilhadeiras e guindastes (de 1 a 50 por vez, até 200 ativos por tipo) e reduz a capacidade **desativando** o recurso escolhido, que deve estar livre, fora de manutenção e, no caso de vaga e doca, em área não interditada. Nada é apagado: o histórico continua apontando para o recurso desativado. A tela *Capacidade* mostra, por grupo, o total e quantos estão livres, ocupados, em manutenção ou interditados; a API não reativa recursos nem cria áreas.
 - **Painel e relatórios** por período.
 - **Autenticação e permissões por função:** `RECEPCAO`, `INSPETOR`, `OPERADOR`, `SUPERVISOR` e `ADMINISTRADOR`. A matriz está em `server/app/domain/permissoes.py`; o back-end é a autoridade, e o front só mostra o que a função permite.
 - **Gestão de funcionários** (administrador).
