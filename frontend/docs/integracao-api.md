@@ -145,6 +145,7 @@ Ao autorizar a entrada, a lista de vagas mostra o que o servidor diz sobre cada 
 
 - Retomada é reconhecida no Front por `estado === AGUARDANDO_RECURSO && iniciada_em !== null`; a resposta de `start` traz `retomada` e o teste de integração confirma que `iniciada_em` é preservado.
 - Mudar a senha do próprio usuário mata os tokens anteriores (incluindo os de outras abas) — comportamento esperado.
+- **Tipo da ocorrência de uma interrupção (limitação conhecida):** `POST /operations/{id}/interrupt` registra a ocorrência como `EQUIPAMENTO_QUEBRADO` (com `equipamento_quebrado`) ou `ATRASO`. Nenhum dos tipos existentes é definido como de interrupção, e a classificação é do back-end, então a tela mostra o tipo que o servidor devolve ("Atraso" nas interrupções comuns). O motivo informado fica na descrição da ocorrência e aparece nos detalhes dela, além do histórico. O rótulo só muda quando a equipe definir a regra (um tipo para interrupção ou outro critério) no back-end.
 
 ## Testes
 

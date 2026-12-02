@@ -5,25 +5,25 @@ const confirmar = async (page, nome) => { await L.dlg(page).getByRole('button', 
 (async () => {
   const rec = await L.novo(); const sup = await L.novo(); const op = await L.novo();
   await L.entrar(rec.page, 'recepcao'); await L.entrar(sup.page, 'supervisor'); await L.entrar(op.page, 'operador');
-  // 1. refrigerada → vaga comum é recusada pelo servidor; o diálogo permanece aberto com a mensagem
+  // 1. refrigerada → a lista mostra a vaga comum desabilitada, com o motivo; o servidor também a recusa
   const fria = await P.chegada({ caracteristicas: ['refrigerada'] });
   await L.abrir(rec.page, fria.placa); await primario(rec.page, 'Autorizar entrada');
   const d = L.dlg(rec.page); const dicaTxt = await d.innerText();
-  const opcoes = await d.getByRole('combobox').locator('option').allInnerTexts();
-  console.log('   opções:', opcoes.join(' | ')); console.log('   dica:', dicaTxt.match(/\d+ vagas? livres?[^\n]*/)?.[0]);
-  const sel = await d.getByRole('combobox').inputValue();
-  await d.getByRole('combobox').selectOption({ label: opcoes.find(o => /^V-01/.test(o)) });
-  await d.getByRole('button', { name: 'Autorizar entrada', exact: true }).click(); await rec.page.waitForTimeout(1800);
-  const t1 = await L.dlg(rec.page).innerText().catch(() => '(fechado)');
-  ok('C: refrigerada em vaga comum → 409 do servidor, diálogo aberto com a mensagem', /inadequada|indispon/i.test(t1), t1.replace(/\s+/g, ' ').match(/(Vaga|vaga)[^.]*\./)?.[0]);
+  const opcoes = await L.vagasTextos(rec.page);
+  console.log('   opções:', opcoes.join(' | ')); console.log('   dica:', dicaTxt.match(/\d+ vagas? compat[ií]veis?[^\n]*/)?.[0]);
+  const v01 = opcoes.find(o => /^V-01/.test(o));
+  ok('C: vaga comum aparece indisponível para refrigerada, com o motivo', /Indispon[ií]vel: .*refrigera/i.test(v01 ?? ''), v01);
+  ok('C: a vaga comum está desabilitada na lista', (await d.locator('label:has(input[name="vaga"]:disabled)').filter({ hasText: /^V-01/ }).count()) === 1);
+  const vagaComum = ((await P.call('supervisor', 'GET', '/resources')).body.vagas).find(v => v.codigo === 'V-01');
+  const recusa = await P.call('recepcao', 'POST', `/operations/${fria.id}/yard-entry`, { vaga_id: vagaComum.id });
+  ok('C: servidor também recusa refrigerada em vaga comum (409)', recusa.status === 409, `${recusa.status} ${recusa.body?.detail}`);
   ok('C: operação continua AGUARDANDO_ENTRADA', (await L.estadoApi('recepcao', fria.placa)).estado === 'AGUARDANDO_ENTRADA');
-  const dicaOk = !/compat[ií]veis/.test(dicaTxt);
-  ok('C: a dica não promete "compatíveis" que o front não verifica', dicaOk, dicaTxt.match(/\d+ vagas? livres?[^\n]*/)?.[0]);
+  ok('C: a dica informa quantas vagas o servidor marcou como compatíveis', /\d+ vagas? compat[ií]veis? de \d+/.test(dicaTxt), dicaTxt.match(/\d+ vagas? compat[ií]veis?[^\n]*/)?.[0]);
   await rec.page.keyboard.press('Escape'); await rec.page.waitForTimeout(400);
   // 2. vaga na câmara fria funciona
   await L.abrir(rec.page, fria.placa); await primario(rec.page, 'Autorizar entrada');
-  const d2 = L.dlg(rec.page); const op2 = await d2.getByRole('combobox').locator('option').allInnerTexts();
-  await d2.getByRole('combobox').selectOption({ label: op2.find(o => /Câmara fria/.test(o)) });
+  const d2 = L.dlg(rec.page);
+  await L.escolherVagaPorTexto(rec.page, /Câmara fria/);
   await d2.getByRole('button', { name: 'Autorizar entrada', exact: true }).click(); await rec.page.waitForTimeout(1800);
   ok('C: refrigerada em vaga da Câmara fria → NO_PATIO', (await L.estadoApi('recepcao', fria.placa)).estado === 'NO_PATIO');
   // 3. área interditada pela UI: a vaga some das opções (motivo) e a prévia/alocação respeita
@@ -46,7 +46,7 @@ const confirmar = async (page, nome) => { await L.dlg(page).getByRole('button', 
   ok('C: área interditada pela interface (servidor confirma, com motivo)', ar.interditada && /Piso danificado/.test(ar.motivo_interdicao ?? ''), ar.motivo_interdicao);
   const fria2 = await P.chegada({ caracteristicas: ['refrigerada'] });
   await L.abrir(rec.page, fria2.placa); await primario(rec.page, 'Autorizar entrada');
-  const op3 = await L.dlg(rec.page).getByRole('combobox').locator('option').allInnerTexts();
+  const op3 = await L.vagasTextos(rec.page);
   ok('C: vaga de área interditada aparece indisponível com o motivo', op3.some(o => /Área interditada/.test(o)), op3.filter(o => /interdit/i.test(o)).join(' | '));
   await rec.page.keyboard.press('Escape');
   const viaApi = await P.call('recepcao', 'POST', `/operations/${fria2.id}/yard-entry`, { vaga_id: camara.id });

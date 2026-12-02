@@ -2,6 +2,8 @@ const L = require('./lib'); const { ok } = L;
 const [P1, P2] = process.argv.slice(2);
 async function primario(page, nome) { await page.locator('[aria-label="Próximo passo"]').getByRole('button', { name: nome, exact: true }).click(); await page.waitForTimeout(500); }
 async function confirmar(page, nome) { await L.dlg(page).getByRole('button', { name: nome, exact: true }).click(); await page.waitForTimeout(1800); }
+// Liberar: o botão do diálogo vira "Liberar mesmo assim" quando a operação tem ocorrência aberta.
+async function confirmarLiberacao(page) { await L.dlg(page).getByRole('button', { name: /^Liberar (caminhão|mesmo assim)$/ }).click(); await page.waitForTimeout(1800); }
 (async () => {
   const rec = await L.novo(); const op = await L.novo(); const op2 = await L.novo(); const sup = await L.novo();
   await L.entrar(rec.page, 'recepcao'); await L.entrar(op.page, 'operador'); await L.entrar(op2.page, 'operador2'); await L.entrar(sup.page, 'supervisor');
@@ -27,7 +29,7 @@ async function confirmar(page, nome) { await L.dlg(page).getByRole('button', { n
   const rs = (await L.api((await L.apiLogin('operador')).access_token, 'GET', '/resources')).body;
   ok('B: concluir devolve doca e equipamento (nenhum ocupado por P1)', !rs.docas.some(d => d.operacao_id === e.id) && !rs.equipamentos.some(d => d.operacao_id === e.id));
   await L.abrir(rec.page, P1);
-  await primario(rec.page, 'Liberar caminhão'); await confirmar(rec.page, 'Liberar caminhão');
+  await primario(rec.page, 'Liberar caminhão'); await confirmarLiberacao(rec.page);
   e = await L.estadoApi('recepcao', P1);
   ok('B: liberar → operação sai da lista de ativas (FINALIZADO)', !e, e ? e.estado : 'não está mais nas ativas');
   await L.abrir(rec.page, P1); await rec.page.waitForTimeout(500);
@@ -38,13 +40,13 @@ async function confirmar(page, nome) { await L.dlg(page).getByRole('button', { n
   // restrição: operador sem habilitação para "carga"
   await L.abrir(op2.page, P2);
   const t2 = await L.painelTexto(op2.page);
-  ok('C: P2 é carga; operador2 (só descarga) vê o botão Iniciar (habilitação só o servidor confere)', await L.temBotao(op2.page, 'Iniciar operação'), '');
-  await primario(op2.page, 'Iniciar operação'); await confirmar(op2.page, 'Iniciar operação');
-  const dlgTxt = (await L.dlg(op2.page).innerText().catch(() => '(fechado)'));
-  e = await L.estadoApi('operador2', P2);
-  ok('C: sem habilitação: servidor recusa (409), diálogo permanece com a mensagem e estado inalterado', e.estado === 'NO_PATIO' && /habilita/i.test(dlgTxt), dlgTxt.replace(/\n+/g, ' | ').slice(0, 260));
+  ok('C: P2 é carga; operador2 (só descarga) não vê o botão Iniciar', !(await L.temBotao(op2.page, 'Iniciar operação')), '');
+  ok('C: o painel informa a falta de habilitação antes de qualquer clique', /seu cadastro não tem\s+habilitação para carga/i.test(t2), t2.replace(/\s+/g, ' ').match(/Esta operação é de carga[^.]*\./)?.[0]);
   await op2.page.screenshot({ path: 'shots/C-sem-habilitacao.png' });
-  await op2.page.keyboard.press('Escape');
+  // o servidor continua sendo a autoridade: o pedido direto à API é recusado (409) e o estado não muda
+  const recusa = await L.api((await L.apiLogin('operador2')).access_token, 'POST', `/operations/${(await L.estadoApi('operador2', P2)).id}/start`);
+  e = await L.estadoApi('operador2', P2);
+  ok('C: sem habilitação: servidor recusa (409) e o estado fica inalterado', recusa.status === 409 && e.estado === 'NO_PATIO', `${recusa.status} ${recusa.body?.detail ?? ''}`);
   // cancelar pelo supervisor
   await L.abrir(sup.page, P2);
   await sup.page.locator('[aria-label="Próximo passo"]').getByRole('button', { name: 'Cancelar operação', exact: true }).click(); await sup.page.waitForTimeout(500);
@@ -55,7 +57,7 @@ async function confirmar(page, nome) { await L.dlg(page).getByRole('button', { n
   e = await L.estadoApi('supervisor', P2);
   ok('C: cancelar em NO_PATIO → AGUARDANDO_LIBERACAO (cancelada)', e.estado === 'AGUARDANDO_LIBERACAO', e.estado);
   await L.abrir(rec.page, P2);
-  await primario(rec.page, 'Liberar caminhão'); await confirmar(rec.page, 'Liberar caminhão');
+  await primario(rec.page, 'Liberar caminhão'); await confirmarLiberacao(rec.page);
   ok('C: cancelada é liberada e encerrada', !(await L.estadoApi('recepcao', P2)));
   await rec.browser.close(); await op.browser.close(); await op2.browser.close(); await sup.browser.close();
 })().catch(e => { console.error('ERRO', e.message); process.exit(1); });

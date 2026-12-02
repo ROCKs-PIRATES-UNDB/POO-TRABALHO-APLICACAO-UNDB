@@ -22,7 +22,7 @@ Variáveis: `E2E_BASE_URL` (padrão `http://127.0.0.1:3000`), `E2E_API_URL` (pad
 | `auth.js` | login válido/inválido, obrigatórios, sessão ao recarregar, troca de senha, logout, rota protegida, 401 |
 | `fluxoA.js` | chegada, validações, envio duplicado, documentação, inspeção (aprova/reprova), entrada |
 | `fluxoB.js` | prévia, iniciar, interromper (equipamento quebrado), retomar, concluir, liberar |
-| `fluxoC.js`, `fluxoC2.js` | restrições: sem habilitação (409), cancelar, refrigerada, vaga incompatível, área interditada, equipamentos em manutenção, documentação irregular, placa duplicada |
+| `fluxoC.js`, `fluxoC2.js` | restrições: sem habilitação (aviso no painel, sem o botão Iniciar, e 409 direto na API), cancelar, refrigerada, vaga incompatível, área interditada, equipamentos em manutenção, documentação irregular, placa duplicada |
 | `permissoes-api.js` | matriz função × ação direto na API (403 nas negadas, estado inalterado) |
 | `permissoes-ui.js` | o que cada função vê (menu, rota `/funcionarios`, botões, recursos) |
 | `telas.js` | Relatórios e Funcionários contra a API, filtros do Pátio, resolver ocorrência, layout em 1280/1024/768/390 px |

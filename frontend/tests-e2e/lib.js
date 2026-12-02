@@ -36,4 +36,8 @@ module.exports.abrir = async (page, placa) => { await page.goto(`${BASE}/fila?ca
 module.exports.painelTexto = async (page) => (await page.locator('body').innerText());
 module.exports.temBotao = async (page, nome) => (await page.getByRole('button', { name: nome, exact: true }).count()) > 0;
 module.exports.dlg = (page) => page.getByRole('dialog');
+// Lista de vagas da autorização de entrada: um botão de rádio por vaga (as indisponíveis ficam desabilitadas).
+module.exports.vagasTextos = async (page) => (await page.getByRole('dialog').locator('label:has(input[name="vaga"])').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+module.exports.escolherVaga = (page, n) => page.getByRole('dialog').locator('input[name="vaga"]:not(:disabled)').nth(n).check();
+module.exports.escolherVagaPorTexto = (page, texto) => page.getByRole('dialog').locator('label:has(input[name="vaga"]:not(:disabled))').filter({ hasText: texto }).first().locator('input').check();
 module.exports.estadoApi = async (login, placa) => { const t = await apiLogin(login); const r = await api(t.access_token, 'GET', '/operations'); return (r.body ?? []).find(o => o.placa === placa); };

@@ -62,10 +62,10 @@ async function confirmar(page, nome) { await L.dlg(page).getByRole('button', { n
   await L.abrir(rec.page, P1);
   await primario(rec.page, 'Autorizar entrada');
   await rec.page.screenshot({ path: 'shots/A-dialogo-entrada.png' });
-  const opcoes = await L.dlg(rec.page).locator('select option').allInnerTexts();
+  const opcoes = await L.vagasTextos(rec.page);
   ok('A: entrada lista vagas com área/motivo', opcoes.length >= 6, JSON.stringify(opcoes.slice(0, 4)));
-  ok('A: a vaga já vem pré-selecionada com a primeira compatível', (await L.dlg(rec.page).locator('select').inputValue()) !== '');
-  await L.dlg(rec.page).locator('select').selectOption({ index: 1 });
+  ok('A: a vaga já vem pré-selecionada com a primeira compatível', (await L.dlg(rec.page).locator('input[name="vaga"]:checked').count()) === 1);
+  await L.escolherVaga(rec.page, 1);
   await confirmar(rec.page, 'Autorizar entrada');
   e = await L.estadoApi('recepcao', P1);
   ok('A: entrada → NO_PATIO', e.estado === 'NO_PATIO', e.estado);
@@ -75,11 +75,11 @@ async function confirmar(page, nome) { await L.dlg(page).getByRole('button', { n
   // segunda entrada com vaga ocupada
   await L.abrir(rec.page, P2);
   await primario(rec.page, 'Autorizar entrada');
-  const op2 = await L.dlg(rec.page).locator('select option').allInnerTexts();
+  const op2 = await L.vagasTextos(rec.page);
   ok('A: vaga ocupada aparece indisponível com motivo', op2.some(t => /Ocupada/i.test(t)), JSON.stringify(op2));
-  const dis = await L.dlg(rec.page).locator('select option[disabled]').count();
+  const dis = await L.dlg(rec.page).locator('input[name="vaga"]:disabled').count();
   ok('A: vagas indisponíveis estão desabilitadas', dis >= 1, `desabilitadas=${dis}`);
-  await L.dlg(rec.page).locator('select').selectOption({ index: 2 });
+  await L.escolherVaga(rec.page, 1);
   await confirmar(rec.page, 'Autorizar entrada');
   e = await L.estadoApi('recepcao', P2);
   ok('A: P2 → NO_PATIO', e.estado === 'NO_PATIO', e.estado);
